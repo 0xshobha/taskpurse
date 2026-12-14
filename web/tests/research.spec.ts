@@ -65,7 +65,9 @@ test("follow the same YieldBlox position across both pages", async ({
   await expect(page.locator(".net")).toContainText("−3.241598");
   await page.getByRole("button", { name: "Follow this position" }).click();
   await expect(
-    page.getByText("Yes. It withdrew in follow-up ledger 16 of 16."),
+    page.getByText(
+      "Yes. The same position withdrew 1.0804561 USDC on ledger 65943651 (16 of 16).",
+    ),
   ).toBeVisible();
   await expect(page.locator(".track .repeat")).toHaveCount(1);
   await expect(

@@ -161,9 +161,13 @@ function Follow({ baseline }: { baseline: Result }) {
             <p>
               <strong>
                 {data.matches.length
-                  ? "Yes. It withdrew in follow-up ledger " +
+                  ? "Yes. The same position withdrew " +
+                    units(data.matches[0].amount.replace(/^-/, "")) +
+                    " USDC on ledger " +
+                    data.matches[0].ledger +
+                    " (" +
                     (data.matches[0].ledger - end + 1) +
-                    " of 16."
+                    " of 16)."
                   : "No further withdrawal by this position in the next 16 ledgers."}
               </strong>
             </p>
@@ -322,7 +326,7 @@ function Report({ r }: { r: Result }) {
       )}
       <div className="sources">
         <LinkOut href={"https://horizon.stellar.org/ledgers/" + r.start}>
-          Horizon ledger
+          Range start on Horizon
         </LinkOut>
         {r.movements.length > 0 && (
           <LinkOut
