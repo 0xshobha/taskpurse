@@ -79,6 +79,7 @@ class Job(BaseModel):
     fee_micro: int = 0
     burn: str | None = None
     message: str | None = None
+    bridge_nonce: str | None = None
     mint: str | None = None
     payment_nonce: str | None = None
     settlement: str | None = None
@@ -228,17 +229,19 @@ class Book(BaseModel):
         j.stage = "mint_pending"
         j.message = message
 
-    def minted(self, job: UUID, message: str, tx: str, amount: int) -> None:
+    def minted(self, job: UUID, message: str, tx: str, amount: int, nonce: str) -> None:
         j = self.selected(job)
         if (
             j.stage != "mint_pending"
             or j.message != message
             or not tx
+            or not nonce
             or amount != j.missing
         ):
             raise ValueError("Mint does not cover this job")
         j.stage = "funded"
         j.mint = tx
+        j.bridge_nonce = nonce
 
     def begin_payment(self, bid: Bid, nonce: str, now: datetime) -> None:
         j = self.selected(bid.job)

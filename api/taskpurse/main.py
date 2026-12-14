@@ -10,6 +10,7 @@ from .archive import MAX_WINDOW, Archive, Offline
 from .ledger import Gap, Pool, Result
 from .preview import router as previews
 from .pricing import Comparison, Estimate, comparison, estimate
+from .receipts import router as receipts
 
 
 @asynccontextmanager
@@ -76,3 +77,4 @@ async def index(request: Request) -> Comparison:
 
 
 app.include_router(previews)
+app.include_router(receipts)

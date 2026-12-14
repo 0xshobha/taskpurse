@@ -104,6 +104,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/transfers/{burn}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Inspect Transfer
+         * @description Check a recent public Stellar Testnet to Base Sepolia CCTP transfer, without signing.
+         */
+        get: operations["inspect_transfer_v1_transfers__burn__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -369,6 +389,41 @@ export interface components {
             /** Amount */
             amount: string;
         };
+        /** Transfer */
+        Transfer: {
+            /** Burn */
+            burn: string;
+            /** Ledger */
+            ledger: number;
+            /** Minted */
+            minted: string;
+            /** Block */
+            block: number;
+            /** Nonce */
+            nonce: string;
+            /** Depositor */
+            depositor: string;
+            /** Recipient */
+            recipient: string;
+            /** Gross Micro */
+            gross_micro: number;
+            /** Max Fee Micro */
+            max_fee_micro: number;
+            /** Fee Micro */
+            fee_micro: number;
+            /** Net Micro */
+            net_micro: number;
+            /**
+             * Route
+             * @enum {string}
+             */
+            route: "forward" | "direct";
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -525,6 +580,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Preview"];
+                };
+            };
+        };
+    };
+    inspect_transfer_v1_transfers__burn__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                burn: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Transfer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

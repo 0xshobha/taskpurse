@@ -103,7 +103,7 @@ def test_revoke_during_transfer_keeps_claim_and_stops_payment():
     b.begin_burn(high, "burn", now)
     b.control("revoke")
     b.burned(high.job, "burn", "message")
-    b.minted(high.job, "message", "tx", 500000)
+    b.minted(high.job, "message", "tx", 500000, "nonce")
     with pytest.raises(ValueError):
         b.begin_payment(high, "nonce", now)
     with pytest.raises(ValueError):
@@ -176,10 +176,14 @@ def test_crash_and_concurrent_claims():
                 name,
                 id,
                 lease,
-                lambda b, t: b.minted(high.job, message, mint, 499999),
+                lambda b, t: b.minted(high.job, message, mint, 499999, nonce),
             )
         store.consume(
-            db, name, id, lease, lambda b, t: b.minted(high.job, message, mint, 500000)
+            db,
+            name,
+            id,
+            lease,
+            lambda b, t: b.minted(high.job, message, mint, 500000, nonce),
         )
         with pytest.raises(ValueError, match="Stale"):
             store.consume(
@@ -187,7 +191,7 @@ def test_crash_and_concurrent_claims():
                 name,
                 id,
                 lease,
-                lambda b, t: b.minted(high.job, message, mint, 500000),
+                lambda b, t: b.minted(high.job, message, mint, 500000, nonce),
             )
         store.consume(
             db,

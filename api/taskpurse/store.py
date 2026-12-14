@@ -108,6 +108,13 @@ def update(
             old = before.selected(j.bid.job)
             if old.stage == j.stage:
                 continue
+            if j.stage == "funded" and j.mint:
+                if not j.bridge_nonce:
+                    raise ValueError("Missing bridge nonce")
+                db.execute(
+                    "INSERT INTO redeemed(bridge_nonce,purse,job) VALUES (%s,%s,%s)",
+                    (j.bridge_nonce, purse, j.bid.job),
+                )
             reference = {
                 "burn_pending": j.burn,
                 "mint_pending": j.message,

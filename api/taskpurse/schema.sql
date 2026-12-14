@@ -31,3 +31,9 @@ CREATE TABLE IF NOT EXISTS outbox(
 CREATE UNIQUE INDEX IF NOT EXISTS treasury_once ON purses ((book->'policy'->>'treasury')) WHERE NOT preview;
 CREATE UNIQUE INDEX IF NOT EXISTS destination_once ON purses ((book->'policy'->>'recipient')) WHERE NOT preview;
 CREATE INDEX IF NOT EXISTS preview_history ON purses(tenant,created_at DESC) WHERE preview;
+CREATE TABLE IF NOT EXISTS redeemed(
+ bridge_nonce text PRIMARY KEY,
+ purse uuid NOT NULL REFERENCES purses(id),
+ job uuid NOT NULL,
+ UNIQUE(purse,job)
+);

@@ -8,6 +8,11 @@ dependencies = [
     "uvicorn>=0.36,<1",
     "psycopg[binary,pool]>=3.2,<4",
     "pydantic>=2.11,<3",
+    "eth-abi>=5,<6",
+    "eth-utils>=5,<7",
+    "eth-hash[pycryptodome]>=0.7",
+    "stellar-sdk>=13",
+    "eth-account>=0.13",
 ]
 [dependency-groups]
 dev = ["ruff", "pytest", "pytest-asyncio", "mypy", "types-requests"]
