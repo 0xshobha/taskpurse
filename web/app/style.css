@@ -631,3 +631,37 @@ form {
     scroll-behavior: auto !important;
   }
 }
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.chooser {
+  display: none;
+}
+.review .decision,
+.review .decision p,
+.review .seal span:first-child {
+  color: #854008;
+}
+.review .decision {
+  background: #fff1dd;
+}
+.paper,
+#questions {
+  scroll-margin-top: 16px;
+}
+@media (max-width: 720px) {
+  .chooser {
+    display: inline-flex;
+    margin-bottom: 8px;
+  }
+  .bar {
+    margin-bottom: 0;
+  }
+}

@@ -1,4 +1,5 @@
 "use client";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -9,6 +10,7 @@ import {
   LoaderCircle,
   RefreshCw,
   ShieldCheck,
+  TriangleAlert,
 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import type { components } from "../schema";
@@ -109,7 +111,7 @@ function Report({ r }: { r: Result }) {
       initial={reduce ? false : { opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
-      className="report"
+      className={r.unmatched_transactions ? "report review" : "report"}
     >
       <div className="seal">
         <span>
@@ -138,7 +140,7 @@ function Report({ r }: { r: Result }) {
             <b>{r.withdrawal_positions}</b>Source positions
           </div>
           <div>
-            <b>{r.recipients}</b>Pool recipients
+            <b>{r.recipients}</b>Receiving addresses
           </div>
         </div>
       )}
@@ -167,12 +169,16 @@ function Report({ r }: { r: Result }) {
         does not measure how much a lender can withdraw.
       </p>
       <div className="decision">
-        <CheckCircle2 size={20} />
+        {r.unmatched_transactions ? (
+          <TriangleAlert size={20} />
+        ) : (
+          <CheckCircle2 size={20} />
+        )}
         <div>
           <b>
             {r.decision === "free"
               ? "Answered from public records"
-              : "Attribution paused"}{" "}
+              : "Review required"}{" "}
             · 0 USDC spent
           </b>
           <p>
@@ -197,7 +203,7 @@ function Report({ r }: { r: Result }) {
         )}
         <a
           className="out"
-          download={"nightshift-" + r.start + ".json"}
+          download={["nightshift", r.pool, r.start, r.end].join("-") + ".json"}
           href={
             "data:application/json;charset=utf-8," +
             encodeURIComponent(JSON.stringify(r, null, 2))
@@ -255,8 +261,9 @@ function Report({ r }: { r: Result }) {
                   .join(" · ")}
               </p>
               <p>
-                Transfers {units(m.transfers)} · Balance change{" "}
-                {units(m.cash_delta)} · Difference {units(m.residual)}
+                In {units(m.gross_in)} · Out {units(m.gross_out)} · Transfers{" "}
+                {units(m.transfers)} · Balance change {units(m.cash_delta)} ·
+                Difference {units(m.residual)}
               </p>
             </div>
           ))}
@@ -288,14 +295,19 @@ function Analysis({ job }: { job: Job }) {
     <section className="paper">
       <div className="heading">
         <span className="eyebrow">{pools[job.pool]} / USDC</span>
-        <h2>{job.title}</h2>
+        <h2 id="result-question" tabIndex={-1}>
+          {job.title}
+        </h2>
         <span className="note">
           Ledger {job.start}
           {job.end > job.start + 1 ? " – " + (job.end - 1) : ""} · Deterministic
           analysis
         </span>
       </div>
-      <div role="status" aria-live="polite">
+      <div className="sr" role="status">
+        {err || r?.finding || "Checking Stellar records"}
+      </div>{" "}
+      <div>
         {err ? (
           <div className="fault">
             <h3>Unable to verify this interval</h3>
@@ -304,6 +316,7 @@ function Analysis({ job }: { job: Job }) {
               onClick={() => {
                 error("");
                 again(retry + 1);
+                focusReport();
               }}
             >
               <RefreshCw size={16} />
@@ -328,7 +341,29 @@ function SearchPrice() {
   const [error, fail] = useState("");
   const [pending, wait] = useState(false);
   const ref = useRef(0);
+  const [last, showLast] = useState("");
+  function restore() {
+    try {
+      const v = JSON.parse(sessionStorage.getItem("last-estimate") ?? "null");
+      if (
+        v &&
+        Number.isSafeInteger(v.total_micro) &&
+        typeof v.reason === "string"
+      ) {
+        showLast(
+          date(v.checked_at) +
+            " · " +
+            micro(v.total_micro) +
+            " test USDC · " +
+            v.reason,
+        );
+      } else showLast("No previous estimate in this tab.");
+    } catch {
+      showLast("Previous estimate unavailable.");
+    }
+  }
   function reset() {
+    showLast("");
     ref.current++;
     set(undefined);
     fail("");
@@ -386,6 +421,10 @@ function SearchPrice() {
           {pending ? "Requesting price…" : "Compare costs"}
         </button>
       </form>
+      <button className="textLink" onClick={restore}>
+        Last estimate in this tab
+      </button>
+      {last && <p role="status">Historical estimate · {last}</p>}
       <div role="status">
         {error && <p className="error">{error}</p>}
         {value && (
@@ -465,20 +504,70 @@ function Index() {
   );
 }
 
-export default function Workspace({ initial }: { initial: string }) {
-  const [job, select] = useState(() =>
-    newJob(cases.find((c) => c.id === initial) ?? cases[0]),
+function focusReport() {
+  requestAnimationFrame(() => {
+    const title = document.getElementById("result-question");
+    title?.focus({ preventScroll: true });
+    title?.closest("section")?.scrollIntoView({ block: "start" });
+  });
+}
+
+function select(job: Job) {
+  const c = cases.find((x) => x.title === job.title);
+  const query = new URLSearchParams(
+    c
+      ? { case: c.id }
+      : { pool: job.pool, start: String(job.start), end: String(job.end) },
   );
+  if (window.location.search === "?" + query) focusReport();
+  else window.history.pushState(null, "", "/research?" + query);
+}
+
+export default function Workspace() {
+  const q = useSearchParams();
+  const search = q.toString();
+  const previous = useRef(search);
+  useEffect(() => {
+    if (search !== previous.current) focusReport();
+    previous.current = search;
+  }, [search]);
+  const key = q.get("case") ?? "exits";
+  const choice = cases.find((x) => x.id === key);
+  const pool = q.get("pool"),
+    start = Number(q.get("start")),
+    end = Number(q.get("end"));
+  const custom = q.has("pool") || q.has("start") || q.has("end");
+  const valid =
+    !q.has("case") &&
+    (pool === "fixed" || pool === "yieldblox") &&
+    Number.isInteger(start) &&
+    Number.isInteger(end) &&
+    start >= 1 &&
+    end > start &&
+    end - start <= 8 &&
+    end <= 4294967295;
+  const job = custom
+    ? valid
+      ? ({
+          pool,
+          start,
+          end,
+          title: "What changed the USDC held by this pool?",
+        } as Job)
+      : null
+    : choice
+      ? newJob(choice)
+      : null;
   const [error, fail] = useState("");
   return (
     <div className="bench">
-      <aside className="topics">
+      <aside className="topics" id="questions" tabIndex={-1}>
         <h2 className="eyebrow">Investigations / Dec 2026</h2>
         {cases.map((c) => (
           <button
             key={c.id}
             className="case"
-            aria-pressed={job.start === c.start && job.title === c.title}
+            aria-pressed={job?.start === c.start && job.title === c.title}
             onClick={() => {
               fail("");
               select(newJob(c));
@@ -514,7 +603,7 @@ export default function Workspace({ initial }: { initial: string }) {
           >
             <label>
               Pool
-              <select name="pool">
+              <select name="pool" defaultValue={valid ? pool : "fixed"}>
                 <option value="fixed">Fixed V2</option>
                 <option value="yieldblox">YieldBlox V2</option>
               </select>
@@ -527,7 +616,7 @@ export default function Workspace({ initial }: { initial: string }) {
                 type="number"
                 min="1"
                 max="4294967294"
-                defaultValue={65934718}
+                defaultValue={valid ? start : 65934718}
               />
             </label>
             <label>
@@ -538,7 +627,7 @@ export default function Workspace({ initial }: { initial: string }) {
                 type="number"
                 min="2"
                 max="4294967295"
-                defaultValue={65934720}
+                defaultValue={valid ? end : 65934720}
               />
             </label>
             <button className="button">
@@ -552,7 +641,16 @@ export default function Workspace({ initial }: { initial: string }) {
           </form>
         </details>
       </aside>
-      <Analysis key={JSON.stringify(job)} job={job} />
+      {job ? (
+        <Analysis key={JSON.stringify(job)} job={job} />
+      ) : (
+        <section className="paper">
+          <div role="alert" className="fault" id="result-question">
+            Invalid investigation. Choose a listed question or a range of 1–8
+            ledgers.
+          </div>
+        </section>
+      )}
       <aside className="tools">
         <div className="aside">
           <ShieldCheck size={24} />

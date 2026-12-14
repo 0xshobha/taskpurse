@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import Workspace from "./workspace";
 
 export const metadata: Metadata = {
@@ -6,13 +7,8 @@ export const metadata: Metadata = {
   description:
     "Trace withdrawals, loan repayments, and changes in USDC held by a Blend pool on Stellar. Check the source ledgers without signing.",
 };
-export default async function Research({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  const q = await searchParams;
-  const initial = typeof q.case === "string" ? q.case : "exits";
+export default async function Research() {
+  await connection();
   return (
     <div className="wrap work">
       <div className="bar">
@@ -22,9 +18,12 @@ export default async function Research({
           </div>
           <h1>Pool investigation</h1>
         </div>
-        <div className="read">Stellar public network · Read only</div>
+        <div className="read">Public Stellar data · No wallet required</div>
       </div>
-      <Workspace key={initial} initial={initial} />
+      <a className="textLink chooser" href="#questions">
+        Change investigation ↓
+      </a>
+      <Workspace />
     </div>
   );
 }

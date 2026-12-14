@@ -6,7 +6,9 @@ for (const width of [320, 768, 1024, 1440]) {
     page.on("pageerror", (err) => errors.push(err.message));
     await page.goto("/research");
     await expect(
-      page.getByText(/15 withdrawals came from 1 position/),
+      page.getByRole("heading", {
+        name: /15 withdrawals came from 1 position/,
+      }),
     ).toBeVisible();
     await expect(page.locator(".net")).toContainText("−1,420,392.1990158");
     expect(
@@ -18,7 +20,16 @@ for (const width of [320, 768, 1024, 1440]) {
         fullPage: true,
       });
     await page.getByRole("button", { name: /Did new lenders/ }).press("Enter");
-    await expect(page.getByText(/Repayment explains/)).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: /Repayment explains/ }),
+    ).toBeVisible();
+    await expect(page.locator("#result-question")).toBeFocused();
+    await expect(page.locator("#result-question")).toBeInViewport();
+    await expect(page).toHaveURL(/case=inflow/);
+    await page.reload();
+    await expect(
+      page.getByRole("heading", { name: /Repayment explains/ }),
+    ).toBeVisible();
     await page.getByRole("button", { name: /Did 62/ }).click();
     await expect(page.locator(".net")).toContainText("−0.0000006");
     await page.getByText(/Inspect 1 ledger/).click();
