@@ -16,3 +16,4 @@ playwright-report/
 target/
 .local/
 web/next-env.d.ts
+treasury/test_snapshots/
