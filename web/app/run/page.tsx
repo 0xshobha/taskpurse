@@ -23,10 +23,10 @@ export default function RunPage() {
       <section className="runNotes">
         <h2>What would you pay for?</h2>
         <p>
-          The underlying data is public. You can check two eight-ledger
-          intervals for free and read the final eight separately. Our own test
-          seller offers a single saved timeline and authenticated recovery. The
-          test price is illustrative. This replay uses no wallet.
+          The ledger data is public. Reconstruct the entire timeline for free
+          with the MCP tools, or use eight-ledger reads in the browser. Our test
+          seller charges for a saved order and authenticated recovery. The price
+          is illustrative. You can check this run without a wallet.
         </p>
         <div className="sources">
           <Link href="/research?case=repeat" className="out">

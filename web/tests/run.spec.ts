@@ -33,6 +33,27 @@ for (const width of [1440, 320])
       page.getByRole("link", { name: "Agent dispatch" }),
     ).toHaveAttribute("href", /d4edaed00f7b72/);
     await expect(page.locator(".credit")).toContainText("71739963");
+    await expect(page.locator(".credit")).toContainText("0.052273");
+    await expect(page.locator(".credit")).toContainText("0.0058026 test XLM");
+    await expect(page.locator(".sale")).toContainText("71748280");
+    await expect(
+      page.getByRole("link", { name: "Payment block" }),
+    ).toHaveAttribute("href", /0x17e2f00da6d9/);
+    if (await page.getByText("Check the order").count()) {
+      await page.getByText("Check the order").click();
+      await expect(page.locator(".sale")).toContainText(
+        "0xba639f128abbfc4b8ea202365b1630ea7399f8020d1bb9490743d5ac586937f9",
+      );
+      await expect(page.locator(".sale")).toContainText("0.6 test USDC paid");
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(width);
+      await page.getByText("Check the order").click();
+    } else {
+      await expect(page.locator(".sale")).toContainText(
+        "Payment awaiting finality",
+      );
+    }
     await expect(
       page.getByRole("link", { name: "Ledger 65943651" }),
     ).toHaveAttribute("href", /ba4547d02/);

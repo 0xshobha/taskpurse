@@ -6,6 +6,7 @@ import {
   RefreshCw,
   ArrowUpRight,
   FileDown,
+  ChevronDown,
 } from "lucide-react";
 import { micro, units } from "../amounts";
 import type { components } from "../schema";
@@ -149,7 +150,9 @@ function Answer() {
             people.
           </p>
           <details className="checksum">
-            <summary>Reproduce this result</summary>
+            <summary>
+              Reproduce this result <ChevronDown size={16} />
+            </summary>
             <p>
               Compare this SHA-256 with a separate agent’s reconstruction. It
               covers every ledger and movement. Only local read times are
@@ -262,7 +265,7 @@ function Credit({ run: r, refresh }: { run: Trial; refresh: () => void }) {
           : r.mint
             ? "The RPC no longer retains these events. Checked signed Horizon transactions and the deployed code."
             : "The finalized receipt check is still open."}{" "}
-        A mint alone cannot prove a purchase.
+        The Stellar dispatch also cost {units(r.dispatch_fee_xlm)} test XLM.
       </p>
       <div className="sources">
         <button className="outline" onClick={refresh}>
@@ -270,6 +273,72 @@ function Credit({ run: r, refresh }: { run: Trial; refresh: () => void }) {
           Check again
         </button>
         <Source href="/api/v1/run">Verification JSON</Source>
+      </div>
+    </section>
+  );
+}
+function Purchase({ run: r }: { run: Trial }) {
+  const sale = r.settlement;
+  return (
+    <section className="paper runSection sale">
+      <div className="eyebrow">04 / Purchase · x402</div>
+      <h2>
+        {sale ? (
+          <>
+            <CheckCircle2 size={23} /> {micro(sale.amount_micro)} test USDC paid
+          </>
+        ) : (
+          <>
+            <Clock3 size={23} />{" "}
+            {r.settlement_block
+              ? "Payment awaiting finality"
+              : "Payment unverified"}
+          </>
+        )}
+      </h2>
+      <p>
+        {sale
+          ? "The buyer paid our own research service with the credit from step 3. The authorization matches this job, seller and price."
+          : "The seller keeps the report on hold until Base finalizes the original payment. A retry only checks the receipt."}
+      </p>
+      <div className="row">
+        <Source href={base + r.settlement_hash}>Payment block</Source>
+        <strong>{r.settlement_block ?? "Unavailable"}</strong>
+      </div>
+      {sale && (
+        <>
+          <div className="row">
+            <span>Total USDC drawn, including fee</span>
+            <strong>{units(r.sent)}</strong>
+          </div>
+          <details className="checksum">
+            <summary>
+              Check the order <ChevronDown size={16} />
+            </summary>
+            <p>
+              TaskPurse derives the payment nonce from the job, question,
+              network, token, service, buyer, seller and price. The Base receipt
+              must contain the same nonce and transfer.
+            </p>
+            Job
+            <code>{r.job}</code>
+            Question
+            <code>{r.scope}</code>
+            Buyer
+            <code>{sale.buyer}</code>
+            First-party seller
+            <code>{sale.seller}</code>
+            Authorization nonce
+            <code>{sale.nonce}</code>
+          </details>
+        </>
+      )}
+      <p className="note">
+        Both accounts belong to the test operator. The chain records a payment.
+        Retrieving and checking the report are separate steps.
+      </p>
+      <div className="sources">
+        <Source href={base + r.settlement_hash}>View on BaseScan</Source>
       </div>
     </section>
   );
@@ -283,6 +352,7 @@ export function Replay() {
         <>
           <Funding run={data} />
           <Credit run={data} refresh={refresh} />
+          <Purchase run={data} />
         </>
       ) : (
         <section className="paper runSection">

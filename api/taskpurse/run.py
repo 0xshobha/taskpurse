@@ -12,6 +12,7 @@ from stellar_sdk import Address, InvokeHostFunction, Keypair, TransactionEnvelop
 from . import deployment as dep
 from . import receipts as proof
 from . import testnet
+from .commerce import Order
 from .follow import FollowUp, distribution, investigate
 from .ledger import Json, money, require
 from .worker import job_key
@@ -20,9 +21,46 @@ from .worker import job_key
 DEPOSIT = "8f2151bd9c4f14c10cd3df33bb3411e462c3187fdc2ac37e95ea41fae7ed845d"
 BURN = "d4edaed00f7b72fe576e5f3f6ded637c2def17e625289d8dd2ca8611c8bc5326"
 MINT = "0x47717776ffd1677974d97e9a67b315c10f4b5c2bedf10716d0c77b58cbdd0720"
+SETTLEMENT = "0x17e2f00da6d9deb2f6191640a840d7774f676511722a962d58670473f7c91d49"
+SELLER = "0x92e7cf1a964b896115feae258659349906de9a12"
 JOB = UUID("d475a6db-8a1a-5fca-84c0-15360932ef7e")
 QUESTION = testnet.questions()[0]
 router = APIRouter(prefix="/v1/run")
+
+
+class Settlement(BaseModel):
+    transaction: str
+    block: int
+    buyer: str
+    seller: str
+    amount_micro: int
+    nonce: str
+
+
+def check_sale(receipt: Json, mint: proof.Mint) -> Settlement:
+    """Bind a finalized USDC transfer to the exact original question and buyer."""
+    order = Order(
+        job=JOB, question=QUESTION, payer=mint.recipient, seller=SELLER, price=600000
+    )
+    block = int(receipt["blockNumber"], 16)
+    require(
+        receipt["transactionHash"] == SETTLEMENT
+        and mint.minted == MINT
+        and block > mint.block
+        and mint.net_micro == order.price,
+        "Settlement must follow the verified mint",
+    )
+    proof.payment(
+        receipt, order.payer, order.seller, proof.raw(order.nonce()), order.price
+    )
+    return Settlement(
+        transaction=SETTLEMENT,
+        block=block,
+        buyer=order.payer,
+        seller=order.seller,
+        amount_micro=order.price,
+        nonce=order.nonce(),
+    )
 
 
 class Run(BaseModel):
@@ -41,6 +79,10 @@ class Run(BaseModel):
     finalized_block: int
     mint: proof.Mint | None
     rpc_events_checked: bool
+    dispatch_fee_xlm: str
+    settlement_hash: str
+    settlement_block: int | None
+    settlement: Settlement | None
 
 
 def invocation(
@@ -100,20 +142,23 @@ def debit(t: dep.Treasury, deposit: Json, burn: Json) -> tuple[int, int, int]:
 
 async def replay(request: Request) -> Run:
     h: httpx.AsyncClient = request.app.state.http
-    t, deposit, source, iris, head, raw = await asyncio.gather(
+    t, deposit, source, iris, head, raw, sale = await asyncio.gather(
         dep.current(request),
         h.get(proof.HORIZON + "/transactions/" + DEPOSIT),
         h.get(proof.HORIZON + "/transactions/" + BURN),
         h.get(proof.IRIS, params={"transactionHash": BURN}),
         proof.rpc(h, proof.BASE, "eth_getBlockByNumber", ["finalized", False]),
         proof.rpc(h, proof.BASE, "eth_getTransactionReceipt", [MINT]),
+        proof.rpc(h, proof.BASE, "eth_getTransactionReceipt", [SETTLEMENT]),
     )
     initial, gross, cap = debit(
         t, deposit.raise_for_status().json(), source.raise_for_status().json()
     )
     finalized = int(head["number"], 16)
     block = int(raw["blockNumber"], 16) if raw else None
+    sale_block = int(sale["blockNumber"], 16) if sale else None
     mint = None
+    settlement = None
     full = False
     if block is not None and block <= finalized:
         (attested,) = iris.raise_for_status().json()["messages"]
@@ -144,6 +189,9 @@ async def replay(request: Request) -> Run:
         else:
             proof.reconcile(events, attested, receipt)
             full = True
+        if sale_block is not None and sale_block <= finalized:
+            settlement = check_sale(await proof.base_receipt(h, SETTLEMENT), mint)
+            require(settlement.block == sale_block, "Payment moved to another block")
     return Run(
         checked_at=datetime.now(UTC),
         treasury=t,
@@ -160,12 +208,16 @@ async def replay(request: Request) -> Run:
         finalized_block=finalized,
         mint=mint,
         rpc_events_checked=full,
+        dispatch_fee_xlm=money(int(source.json()["fee_charged"])),
+        settlement_hash=SETTLEMENT,
+        settlement_block=sale_block,
+        settlement=settlement,
     )
 
 
 @router.get("")
 async def public_run(request: Request) -> Run:
-    """Replay the signed funding operations, job binding, code identity and final Base mint."""
+    """Replay the signed funding operations, job binding, code identity mint and Base payment."""
     try:
         async with asyncio.timeout(42):
             return await replay(request)

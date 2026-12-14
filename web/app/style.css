@@ -1390,7 +1390,20 @@ footer a + a {
 .checksum summary {
   color: var(--blue);
   font-size: 15px;
-  display: list-item;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.runSection h2 svg {
+  color: var(--blue);
+}
+.runSection .note {
+  margin-top: 12px;
+}
+@media (min-width: 1000px) {
+  .runGrid > .runSection:nth-child(-n + 2) h2 {
+    min-height: 2.3em;
+  }
 }
 .checksum code {
   display: block;
@@ -1407,9 +1420,6 @@ footer a + a {
 }
 .runSection .busy button {
   color: var(--blue);
-}
-.runSection.credit:last-child {
-  grid-column: 1/-1;
 }
 .runNotes {
   margin: 35px 0;

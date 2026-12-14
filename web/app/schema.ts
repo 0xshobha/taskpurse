@@ -173,7 +173,7 @@ export interface paths {
         };
         /**
          * Public Run
-         * @description Replay the signed funding operations, job binding, code identity and final Base mint.
+         * @description Replay the signed funding operations, job binding, code identity mint and Base payment.
          */
         get: operations["public_run_v1_run_get"];
         put?: never;
@@ -590,6 +590,28 @@ export interface components {
             mint: components["schemas"]["Mint"] | null;
             /** Rpc Events Checked */
             rpc_events_checked: boolean;
+            /** Dispatch Fee Xlm */
+            dispatch_fee_xlm: string;
+            /** Settlement Hash */
+            settlement_hash: string;
+            /** Settlement Block */
+            settlement_block: number | null;
+            settlement: components["schemas"]["Settlement"] | null;
+        };
+        /** Settlement */
+        Settlement: {
+            /** Transaction */
+            transaction: string;
+            /** Block */
+            block: number;
+            /** Buyer */
+            buyer: string;
+            /** Seller */
+            seller: string;
+            /** Amount Micro */
+            amount_micro: number;
+            /** Nonce */
+            nonce: string;
         };
         /** Totals */
         Totals: {

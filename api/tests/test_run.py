@@ -18,6 +18,17 @@ async def test_signed_trial():
         assert data.mint.net_micro == 600000 and data.mint.fee_micro == 52273
     else:
         assert data.mint is None
+    assert data.dispatch_fee_xlm == "0.0058026"
+    assert data.settlement_block == 71748280
+    if data.finalized_block >= data.settlement_block:
+        assert (
+            data.settlement.nonce
+            == "0xba639f128abbfc4b8ea202365b1630ea7399f8020d1bb9490743d5ac586937f9"
+        )
+        assert data.settlement.buyer == data.mint.recipient
+        assert data.settlement.amount_micro == 600000
+    else:
+        assert data.settlement is None
     async with httpx.AsyncClient(timeout=15) as http:
         tx = (
             (await http.get(run.proof.HORIZON + "/transactions/" + run.BURN))
@@ -30,3 +41,43 @@ async def test_signed_trial():
     ]:
         with pytest.raises(Gap):
             run.invocation(tx, id, signer, run.dep.CONTRACT, "dispatch")
+
+
+def test_replay_only_links_the_right_order():
+    from datetime import UTC, datetime
+
+    from test_seller import payment_receipt
+
+    from taskpurse.commerce import Order
+
+    payer = "0x32e75afd623a2203876aca849099898e7869b2ab"
+    order = Order(
+        job=run.JOB, question=run.QUESTION, payer=payer, seller=run.SELLER, price=600000
+    )
+    m = run.proof.Mint(
+        minted=run.MINT,
+        block=1,
+        nonce="bridge",
+        depositor=run.dep.CONTRACT,
+        recipient=payer,
+        gross_micro=652273,
+        max_fee_micro=52273,
+        fee_micro=52273,
+        net_micro=600000,
+        route="forward",
+        checked_at=datetime.now(UTC),
+    )
+
+    def receipt(o):
+        return {**payment_receipt(o, run.SETTLEMENT), "blockNumber": "0x2"}
+
+    assert run.check_sale(receipt(order), m).amount_micro == order.price
+    for change in (
+        {"price": 599999},
+        {"seller": "0x" + "24" * 20},
+        {"question": run.QUESTION.model_copy(update={"follow": 25})},
+    ):
+        with pytest.raises(Gap):
+            run.check_sale(receipt(order.model_copy(update=change)), m)
+    with pytest.raises(Gap):
+        run.check_sale({**receipt(order), "blockNumber": "0x1"}, m)
