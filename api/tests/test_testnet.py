@@ -93,3 +93,53 @@ def test_network_and_budget_are_immutable():
             ),
         )
     assert t.USDC.contract_id(t.Network.PUBLIC_NETWORK_PASSPHRASE) != t.proof.ASSET
+
+
+def test_readback_fails_closed_on_pause_allowance_or_wrong_cash(monkeypatch):
+    pr = profile()
+    p = pr.policy(datetime.now(UTC) + timedelta(hours=2), 0)
+    state = {
+        "mandate": t.mandate(pr, p),
+        "spent": scval.to_int128(6500000),
+        "version": scval.to_uint32(1),
+        "paused": scval.to_bool(False),
+        "revoked": scval.to_bool(False),
+    }
+    values = {"balance": 4500000, "allowance": 0}
+
+    def get(address, contract, name, args):
+        assert address == pr
+        if name == "state":
+            assert not args and contract == pr.treasury
+            return scval.to_struct(state)
+        assert (
+            contract == t.proof.ASSET
+            and scval.from_address(args[0]).address == pr.treasury
+        )
+        if name == "allowance":
+            assert scval.from_address(args[1]).address == t.proof.MESSENGER
+        return scval.to_int128(values[name])
+
+    monkeypatch.setattr(t, "read_value", get)
+
+    def check():
+        t.verify_state(pr, p, spent=6500000, funded=True)
+
+    check()
+    for key, new in [("allowance", 1), ("balance", 4499999)]:
+        old = values[key]
+        values[key] = new
+        with pytest.raises(Gap):
+            check()
+        values[key] = old
+    for key, new in [
+        ("version", scval.to_uint32(2)),
+        ("paused", scval.to_bool(True)),
+        ("revoked", scval.to_bool(True)),
+        ("spent", scval.to_int128(0)),
+    ]:
+        old = state[key]
+        state[key] = new
+        with pytest.raises(Gap):
+            check()
+        state[key] = old

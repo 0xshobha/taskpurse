@@ -69,3 +69,16 @@ CREATE TABLE IF NOT EXISTS deliveries(
  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  PRIMARY KEY(purse,job)
 );
+
+-- Owner setup happens before a purse has funds. Store only public intent hashes.
+CREATE TABLE IF NOT EXISTS trial_intents(
+ treasury text NOT NULL,
+ run uuid NOT NULL,
+ action text NOT NULL CHECK(action IN ('trust','upload','deploy','deposit','dispatch')),
+ binding text NOT NULL,
+ expires timestamptz NOT NULL,
+ tx text UNIQUE NOT NULL,
+ max_stroops integer NOT NULL CHECK(max_stroops BETWEEN 100 AND 50000000),
+ PRIMARY KEY(treasury,action),
+ UNIQUE(run, action)
+);

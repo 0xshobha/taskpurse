@@ -18,9 +18,16 @@ def hx(b):
     return "0x" + b.hex()
 
 
-def sample():
-    owner = StrKey.encode_contract(b"m" * 32)
-    dest = r.word("0x" + "23" * 20)
+def sample(
+    owner=None,
+    recipient="0x" + "23" * 20,
+    net=500000,
+    nonce=None,
+):
+    owner = owner or StrKey.encode_contract(b"m" * 32)
+    nonce = nonce or bytes.fromhex("af" * 32)
+    gross = net + 50000
+    dest = r.word(recipient)
 
     def u(n):
         return n.to_bytes(4)
@@ -28,7 +35,6 @@ def sample():
     def v(n):
         return n.to_bytes(32)
 
-    nonce = bytes.fromhex("af" * 32)
     msg = (
         u(1)
         + u(27)
@@ -44,7 +50,7 @@ def sample():
         u(1)
         + r.payload(r.ASSET)
         + dest
-        + v(550000)
+        + v(gross)
         + r.payload(owner)
         + v(50000)
         + v(0)
@@ -74,7 +80,7 @@ def sample():
 
     topics = [{"address": r.ASSET}, {"address": owner}, {"u32": 2000}]
     data = fields(
-        amount={"i128": "550000"},
+        amount={"i128": str(gross)},
         max_fee={"i128": "50000"},
         destination_domain={"u32": 6},
         mint_recipient={"bytes": dest.hex()},
@@ -89,9 +95,9 @@ def sample():
             r.ASSET,
             "transfer",
             [{"address": owner}, {"address": r.MESSENGER}],
-            {"i128": "5500000"},
+            {"i128": str(10 * gross)},
         ),
-        event(r.ASSET, "burn", [{"address": r.MESSENGER}], {"i128": "5500000"}),
+        event(r.ASSET, "burn", [{"address": r.MESSENGER}], {"i128": str(10 * gross)}),
     ]
     tx = {
         "txHash": "a" * 64,
@@ -133,11 +139,9 @@ def sample():
             r.TOKEN_MESSENGER,
             "MintAndWithdraw(address,uint256,address,uint256)",
             [dest, r.word(r.BASE_USDC)],
-            v(500000) + v(50000),
+            v(net) + v(50000),
         ),
-        log(
-            r.BASE_USDC, "Transfer(address,address,uint256)", [r.ZERO, dest], v(500000)
-        ),
+        log(r.BASE_USDC, "Transfer(address,address,uint256)", [r.ZERO, dest], v(net)),
     ]
     return tx, a, receipt
 

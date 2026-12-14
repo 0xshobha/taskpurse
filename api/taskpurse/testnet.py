@@ -214,23 +214,60 @@ def dispatch(
     )
 
 
-def minimum_fee(profile: Profile, gross: int) -> int:
+def read_value(
+    profile: Profile, contract: str, name: str, args: list[xdr.SCVal]
+) -> xdr.SCVal:
     server = SorobanServer(proof.STELLAR)
     require(server.get_network().passphrase == PASSPHRASE, "Wrong Stellar network")
     read = (
         builder(Account(profile.agent, 0))
-        .append_invoke_contract_function_op(
-            proof.MESSENGER,
-            "get_min_fee_amount",
-            [scval.to_address(proof.ASSET), scval.to_int128(gross)],
-        )
+        .append_invoke_contract_function_op(contract, name, args)
         .set_timeout(120)
         .build()
     )
     result = server.simulate_transaction(read)
     if result.error or not result.results or len(result.results) != 1:
-        raise ValueError("Unable to establish the on-chain minimum fee")
-    return scval.from_int128(xdr.SCVal.from_xdr(result.results[0].xdr))
+        raise ValueError("Unable to verify the contract response")
+    return xdr.SCVal.from_xdr(result.results[0].xdr)
+
+
+def minimum_fee(profile: Profile, gross: int) -> int:
+    return scval.from_int128(
+        read_value(
+            profile,
+            proof.MESSENGER,
+            "get_min_fee_amount",
+            [scval.to_address(proof.ASSET), scval.to_int128(gross)],
+        )
+    )
+
+
+def verify_state(profile: Profile, p: Policy, *, spent: int, funded: bool) -> None:
+    state = scval.from_struct(read_value(profile, profile.treasury, "state", []))
+    require(
+        state["mandate"].to_xdr_bytes() == mandate(profile, p).to_xdr_bytes()
+        and scval.from_int128(state["spent"]) == spent
+        and scval.from_uint32(state["version"]) == 1
+        and not scval.from_bool(state["paused"])
+        and not scval.from_bool(state["revoked"]),
+        "On-chain mandate or spending changed",
+    )
+    owner = scval.to_address(profile.treasury)
+    balance = scval.from_int128(read_value(profile, proof.ASSET, "balance", [owner]))
+    allowance = scval.from_int128(
+        read_value(
+            profile,
+            proof.ASSET,
+            "allowance",
+            [owner, scval.to_address(proof.MESSENGER)],
+        )
+    )
+    require(
+        balance == (p.stellar_units - spent if funded else 0)
+        and (not funded or balance >= p.floor_units)
+        and allowance == 0,
+        "Unexpected treasury balance or outstanding allowance",
+    )
 
 
 def bids(orders: list[Order], fee: int, deadline: datetime) -> list[Bid]:
@@ -326,6 +363,13 @@ async def preflight(
     }
 
 
+def questions() -> list[Investigation]:
+    return [
+        Investigation(pool="yieldblox", start=65943628, end=65943636, follow=24),
+        Investigation(pool="fixed", start=65934719, end=65934720, follow=24),
+    ]
+
+
 async def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -335,13 +379,12 @@ async def main() -> None:
     parser.add_argument("--run", type=UUID, required=True)
     args = parser.parse_args()
     p = Profile.model_validate_json(args.profile.read_text())
-    questions = [
-        Investigation(pool="yieldblox", start=65943628, end=65943636, follow=24),
-        Investigation(pool="fixed", start=65934719, end=65934720, follow=24),
-    ]
     async with httpx.AsyncClient(timeout=20) as http:
         summary = await preflight(
-            http, p, p.orders(args.run, questions, args.price_micro), WASM.read_bytes()
+            http,
+            p,
+            p.orders(args.run, questions(), args.price_micro),
+            WASM.read_bytes(),
         )
         print(json.dumps(summary, indent=2))
 
