@@ -235,3 +235,39 @@ async def test_canceled_or_expired_job_is_not_rebilled(monkeypatch, cancel):
         assert b.selected(o.job).stage == "canceled"
         assert b.free_base == o.price and store.claim(db, tenant, purse) is None
     assert len(sent) == (0 if cancel else 1)
+
+
+@pytest.mark.parametrize("head", [1345, 2300])
+async def test_scan_respects_base_range_and_finality(monkeypatch, head):
+    order, *_ = quote(monkeypatch)
+    ranges = []
+    tx = "0x" + "12" * 32
+
+    async def rpc(http, base, method, args):
+        if method == "eth_getBlockByNumber":
+            assert args == ["finalized", False]
+            return {"number": hex(head)}
+        assert method == "eth_getLogs"
+        (query,) = args
+        assert (
+            query["address"] == orders.BASE_USDC and query["topics"][2] == order.nonce()
+        )
+        lo, hi = (int(query[field], 16) for field in ("fromBlock", "toBlock"))
+        assert lo <= hi <= min(head, lo + 199)
+        ranges.append((lo, hi))
+        return [{"transactionHash": tx}] if lo <= 1375 <= hi else []
+
+    monkeypatch.setattr(receipts, "rpc", rpc)
+    async with httpx.AsyncClient() as http:
+        if head < 1375:
+            with pytest.raises(receipts.Pending):
+                await orders.locate(http, order, 500)
+        else:
+            assert await orders.locate(http, order, 500) == tx
+    assert ranges == [
+        (500, 699),
+        (700, 899),
+        (900, 1099),
+        (1100, 1299),
+        (1300, min(1499, head)),
+    ]

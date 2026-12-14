@@ -135,7 +135,7 @@ async def locate(http: httpx.AsyncClient, order: Order, from_block: int) -> str:
     head = await proof.rpc(
         http, proof.BASE, "eth_getBlockByNumber", ["finalized", False]
     )
-    high = min(from_block + 512, int(head["number"], 16))
+    high = min(from_block + 1999, int(head["number"], 16))
     if high < from_block:
         raise proof.Pending("Waiting for finality")
     topics = [
@@ -143,23 +143,26 @@ async def locate(http: httpx.AsyncClient, order: Order, from_block: int) -> str:
         "0x" + proof.word(order.payer).hex(),
         order.nonce(),
     ]
-    logs = await proof.rpc(
-        http,
-        proof.BASE,
-        "eth_getLogs",
-        [
-            {
-                "address": BASE_USDC,
-                "fromBlock": hex(from_block),
-                "toBlock": hex(high),
-                "topics": topics,
-            }
-        ],
-    )
-    if not logs:
-        raise proof.Pending("No confirmed authorization")
-    (log,) = logs
-    return str(log["transactionHash"])
+    # Base Sepolia accepts at most 200 blocks in a log query. A 180-second
+    # authorization can span 900 blocks at the observed 200 ms block time.
+    for first in range(from_block, high + 1, 200):
+        logs = await proof.rpc(
+            http,
+            proof.BASE,
+            "eth_getLogs",
+            [
+                {
+                    "address": BASE_USDC,
+                    "fromBlock": hex(first),
+                    "toBlock": hex(min(first + 199, high)),
+                    "topics": topics,
+                }
+            ],
+        )
+        if logs:
+            (log,) = logs
+            return str(log["transactionHash"])
+    raise proof.Pending("No confirmed authorization")
 
 
 async def verified(http: httpx.AsyncClient, rec: Record) -> Record:
