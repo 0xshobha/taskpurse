@@ -131,6 +131,19 @@ async def test_recover_without_buyer_acknowledgment(monkeypatch):
             assert (
                 await buyer.deliver(cold, tenant, id, lease, o, authenticate) == result
             )
+            monkeypatch.setenv("TASKPURSE_PRICE_MICRO", "700000")
+            later = o.model_copy(update={"price": 700000, "job": uuid4()})
+            with pytest.raises(buyer.PriorOrder) as prior:
+                await buyer.quote(cold, later)
+            assert prior.value.job == o.job
+            with pytest.raises(LookupError):
+                await buyer.prior_result(
+                    cold, "not-this-tenant", later, prior.value, authenticate
+                )
+            assert (
+                await buyer.prior_result(cold, tenant, later, prior.value, authenticate)
+                == result
+            )
     with store.connect() as db:
         assert store.load(db, tenant, id).selected(o.job).stage == "delivered"
         assert store.claim(db, tenant, id) is None
@@ -140,4 +153,85 @@ async def test_recover_without_buyer_acknowledgment(monkeypatch):
             ).fetchone()[0]
             == result.digest()
         )
-    assert history == ["verify", "settle"] and consent == ["pay", "read"]
+    assert history == ["verify", "settle"] and consent == ["pay", "read", "read"]
+
+
+@pytest.mark.skipif(
+    os.getenv("TEST_POSTGRES") != "1", reason="requires local PostgreSQL"
+)
+@pytest.mark.parametrize("cancel", [True, False])
+async def test_canceled_or_expired_job_is_not_rebilled(monkeypatch, cancel):
+    o, key, _, _ = quote(monkeypatch)
+    p, bids = scenario()
+    p = p.model_copy(
+        update={"recipient": o.payer, "seller": o.seller, "base_micro": o.price}
+    )
+    bid = bids[0].model_copy(update={"job": o.job, "scope": o.question.scope()})
+    tenant = str(uuid4())
+    with store.connect() as db:
+        store.migrate(db)
+        purse = store.create(db, tenant, uuid4(), p, [bid], preview=False)
+        store.allocate(db, tenant, purse)
+        lease = store.claim(db, tenant, purse)
+    finalized = [False]
+
+    async def rpc(http, base, method, args):
+        if method == "eth_chainId":
+            return hex(84532)
+        if method == "eth_call":
+            return (
+                "0x"
+                + (
+                    bytes(32)
+                    if args[0]["data"].endswith(o.nonce()[2:])
+                    else o.price.to_bytes(32)
+                ).hex()
+            )
+        if method == "eth_getBlockByNumber":
+            return {
+                "number": "0xa",
+                "hash": "block",
+                "timestamp": "0xfffffff0" if finalized[0] else "0x0",
+            }
+        if method == "eth_blockNumber":
+            return "0x8"
+        assert method == "eth_getLogs"
+        return []
+
+    async def price(*_):
+        return True
+
+    monkeypatch.setattr(buyer, "quote", price)
+    monkeypatch.setattr(receipts, "rpc", rpc)
+
+    def consent(message):
+        if cancel:
+            raise ValueError("Local cancellation")
+        return sign(key, message)
+
+    sent = []
+
+    def declined(req):
+        sent.append(req.url.path)
+        return httpx.Response(409)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(declined)) as h:
+        with pytest.raises(ValueError):
+            await buyer.purchase(h, tenant, purse, lease, o, consent)
+        if not cancel:
+            with store.connect() as db:
+                b = store.load(db, tenant, purse)
+                assert b.free_base == 0
+                lease = store.claim(db, tenant, purse, job=o.job)
+            monkeypatch.setattr(
+                buyer, "time", type("Clock", (), {"time": lambda: 4294967290})
+            )
+            with pytest.raises(receipts.Pending):
+                await buyer.reconcile(h, tenant, purse, lease, o)
+            finalized[0] = True
+            await buyer.reconcile(h, tenant, purse, lease, o)
+    with store.connect() as db:
+        b = store.load(db, tenant, purse)
+        assert b.selected(o.job).stage == "canceled"
+        assert b.free_base == o.price and store.claim(db, tenant, purse) is None
+    assert len(sent) == (0 if cancel else 1)

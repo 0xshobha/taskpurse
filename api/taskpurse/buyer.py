@@ -8,6 +8,7 @@ from uuid import UUID
 
 import httpx
 from eth_account.messages import SignableMessage
+from eth_hash.auto import keccak
 from psycopg.types.json import Jsonb
 
 from . import orders, receipts, store, worker
@@ -24,7 +25,7 @@ from .commerce import (
     unpack,
 )
 from .follow import Timeline, investigate
-from .ledger import Json, require
+from .ledger import Gap, Json, require
 from .pricing import BASE_USDC
 
 type Lease = tuple[UUID, str, UUID]
@@ -48,8 +49,16 @@ def bind(o: Order, b: Book, lease: Lease) -> Bid:
     return j.bid
 
 
+class PriorOrder(Gap):
+    def __init__(self, job: UUID) -> None:
+        self.job = job
+        super().__init__("Retrieve the existing order before authorizing any payment")
+
+
 async def quote(http: httpx.AsyncClient, o: Order) -> bool:
     response = await http.post(o.resource()["url"], json=body(o))
+    if response.status_code == 202:
+        raise PriorOrder(UUID(response.json()["job"]))
     require(
         response.status_code == 402,
         "No fresh quote. Check prior orders before spending.",
@@ -122,8 +131,25 @@ async def purchase(
     valid = stored.selected(o.job).payment_valid_before
     assert valid is not None
     auth = o.authorization(valid - WINDOW)
-    data = o.payload(auth, authorize(payment_message(auth)))
-    o.verify(data, int(time.time()))
+    try:
+        data = o.payload(auth, authorize(payment_message(auth)))
+        o.verify(data, int(time.time()))
+        with store.connect() as db:
+            before = store.load(db, tenant, purse)
+        require(
+            before.status == "active" and before.version == stored.version,
+            "Policy changed while signing",
+        )
+    except Exception:
+        # The signed header has never left this process.
+        with store.connect() as db:
+            store.update(
+                db,
+                tenant,
+                purse,
+                lambda b, _: b.unpaid(o.job, o.nonce(), expired=False),
+            )
+        raise
     res = await http.post(
         o.resource()["url"],
         json=body(o),
@@ -146,7 +172,26 @@ async def reconcile(
     block = j.payment_start_block
     if lease[1] != "payment_pending" or block is None or j.payment_nonce != o.nonce():
         raise ValueError("No matching payment intent")
-    tx = await orders.locate(http, o, block)
+    try:
+        tx = await orders.locate(http, o, block)
+    except receipts.Pending:
+        # A missing log alone is inconclusive. Require the token itself to report
+        # an unused authorization in a finalized block after the deadline.
+        valid = j.payment_valid_before
+        if (
+            valid is None
+            or time.time() < valid
+            or not await expired_unused(http, o, valid)
+        ):
+            raise
+        with store.connect() as db:
+            return store.consume(
+                db,
+                tenant,
+                purse,
+                lease,
+                lambda book, _: book.unpaid(o.job, o.nonce(), expired=True),
+            )
     # Count a verified payment even if the seller is entirely unreachable.
     return await worker.observe(http, tenant, purse, lease, tx)
 
@@ -222,3 +267,79 @@ async def deliver(
             (purse, o.job, report.digest(), Jsonb(report.model_dump(mode="json"))),
         )
     return report
+
+
+async def expired_unused(http: httpx.AsyncClient, o: Order, expiry: int) -> bool:
+    require(
+        int(await receipts.rpc(http, receipts.BASE, "eth_chainId", []), 16) == 84532,
+        "Wrong network",
+    )
+    head = await receipts.rpc(
+        http, receipts.BASE, "eth_getBlockByNumber", ["finalized", False]
+    )
+    if int(head["timestamp"], 16) < expiry:
+        return False
+    args = (
+        keccak(b"authorizationState(address,bytes32)")[:4]
+        + receipts.word(o.payer)
+        + receipts.raw(o.nonce())
+    )
+    used = await receipts.rpc(
+        http,
+        receipts.BASE,
+        "eth_call",
+        [{"to": BASE_USDC, "data": "0x" + args.hex()}, head["number"]],
+    )
+    canonical = await receipts.rpc(
+        http, receipts.BASE, "eth_getBlockByNumber", [head["number"], False]
+    )
+    return bool(canonical["hash"] == head["hash"] and receipts.raw(used) == bytes(32))
+
+
+async def prior_result(
+    http: httpx.AsyncClient,
+    tenant: str,
+    requested: Order,
+    prior: PriorOrder,
+    authenticate: Sign,
+) -> Timeline:
+    """Find the original terms in this buyer's own history, even after a price change."""
+    with store.connect() as db:
+        row = db.execute(
+            """SELECT id,book FROM purses WHERE tenant=%s AND NOT preview
+        AND book->'policy'->>'recipient'=%s""",
+            (tenant, requested.payer),
+        ).fetchone()
+    if not row:
+        raise LookupError("No matching local order")
+    purse = UUID(str(row[0]))
+    book = Book.model_validate(row[1])
+    job = book.selected(prior.job)
+    original = Order(
+        job=job.bid.job,
+        question=requested.question,
+        payer=requested.payer,
+        seller=requested.seller,
+        price=job.bid.price_micro,
+    )
+    require(
+        job.bid.scope == original.question.scope()
+        and job.bid.seller == original.seller
+        and original.nonce() == job.payment_nonce,
+        "Unrelated order",
+    )
+    if job.stage == "delivered":
+        data = await retrieve(http, original, authenticate)
+        require(
+            data["digest"] == job.digest and data["transaction"] == job.settlement,
+            "Order changed",
+        )
+        report = Timeline.model_validate(data["report"])
+        report.validate_delivery(original.question, data["digest"])
+        return report
+    if job.stage == "paid":
+        with store.connect() as db:
+            lease = store.claim(db, tenant, purse, job=prior.job)
+        if lease:
+            return await deliver(http, tenant, purse, lease, original, authenticate)
+    raise receipts.Pending("Allow the original payment to reconcile before retrieval")

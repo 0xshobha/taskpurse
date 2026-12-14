@@ -159,13 +159,15 @@ def allocate(db: Database, tenant: str, purse: UUID) -> Book:
     return update(db, tenant, purse, lambda b, t: b.allocate(t), planning=True)
 
 
-def claim(db: Database, tenant: str, purse: UUID) -> tuple[UUID, str, UUID] | None:
+def claim(
+    db: Database, tenant: str, purse: UUID, *, job: UUID | None = None
+) -> tuple[UUID, str, UUID] | None:
     token = uuid4()
     with db.transaction():
         row = db.execute(
             """WITH next AS (
             SELECT o.purse,o.job,o.stage FROM outbox o JOIN purses p ON p.id=o.purse
-             WHERE o.purse=%s AND p.tenant=%s AND NOT p.preview AND NOT o.done
+             WHERE o.purse=%s AND p.tenant=%s AND NOT p.preview AND NOT o.done AND (%s::uuid IS NULL OR o.job=%s::uuid)
              AND (o.until IS NULL OR o.until<clock_timestamp())
              AND (o.stage NOT IN ('reserved','funded') OR p.book->>'status'='active')
              ORDER BY o.job FOR UPDATE OF o SKIP LOCKED LIMIT 1
@@ -173,7 +175,7 @@ def claim(db: Database, tenant: str, purse: UUID) -> tuple[UUID, str, UUID] | No
             UPDATE outbox o SET lease=%s,until=clock_timestamp() + CASE WHEN o.stage='paid' THEN interval '210 seconds' ELSE interval '30 seconds' END
             FROM next WHERE (o.purse,o.job,o.stage)=(next.purse,next.job,next.stage)
             RETURNING o.job,o.stage""",
-            (purse, tenant, token),
+            (purse, tenant, job, job, token),
         ).fetchone()
         return (UUID(str(row[0])), str(row[1]), token) if row else None
 

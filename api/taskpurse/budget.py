@@ -318,6 +318,14 @@ class Book(BaseModel):
         j.stage = "payment_pending"
         j.payment_nonce = nonce
 
+    def unpaid(self, job: UUID, nonce: str, *, expired: bool) -> None:
+        j = self.selected(job)
+        if j.stage != "payment_pending" or j.payment_nonce != nonce or j.settlement:
+            raise ValueError("Not an unresolved authorization")
+        # Local Base funds can be released. A completed bridge remains accounted for.
+        j.stage = "held" if j.mint else "canceled"
+        j.reason = "Authorization expired unused" if expired else "Payment was not sent"
+
     def settled(self, job: UUID, nonce: str, receipt: str) -> None:
         j = self.selected(job)
         if j.stage != "payment_pending" or nonce != j.payment_nonce or not receipt:
