@@ -62,6 +62,25 @@ export default function Developers() {
           Pool contracts ↗
         </a>
       </div>
+      <h2>Did the same position keep withdrawing?</h2>
+      <p>
+        Send a pool, a starting range and up to sixteen additional ledgers. The
+        starting range must have one withdrawal position. The response counts
+        gross withdrawals after that range and separates the original position
+        from all others.
+      </p>
+      <code className="call">
+        POST /api/v1/follow{"\n"}
+        {JSON.stringify({
+          pool: "fixed",
+          start: 65934719,
+          end: 65934720,
+          follow: 16,
+        })}
+      </code>
+      <Link href="/research?case=exits" className="out">
+        Open the withdrawal case →
+      </Link>
       <h2>How much can an agent spend here?</h2>
       <p>
         Zero. The web app runs read-only investigations and budget previews.

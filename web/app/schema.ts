@@ -179,6 +179,22 @@ export interface components {
             /** Tvl Change */
             tvl_change: number;
         };
+        /**
+         * Distribution
+         * @description Gross USDC withdrawn after the baseline, in positive amounts.
+         */
+        Distribution: {
+            /** Withdrawals */
+            withdrawals: number;
+            /** Positions */
+            positions: number;
+            /** Same Position */
+            same_position: string;
+            /** Other Positions */
+            other_positions: string;
+            /** Total */
+            total: string;
+        };
         /** Entry */
         Entry: {
             /** Action */
@@ -227,6 +243,17 @@ export interface components {
             decision: "decline" | "hold";
             /** Reason */
             reason: string;
+        };
+        /** FollowUp */
+        FollowUp: {
+            question: components["schemas"]["Investigation"];
+            /** Position */
+            position: string;
+            /** Matches */
+            matches: components["schemas"]["Repeat"][];
+            /** Pages */
+            pages: components["schemas"]["Result"][];
+            distribution: components["schemas"]["Distribution"];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -422,16 +449,6 @@ export interface components {
             decision: "free" | "review";
             /** Finding */
             finding: string;
-        };
-        /** Timeline */
-        Timeline: {
-            question: components["schemas"]["Investigation"];
-            /** Position */
-            position: string;
-            /** Matches */
-            matches: components["schemas"]["Repeat"][];
-            /** Pages */
-            pages: components["schemas"]["Result"][];
         };
         /** Totals */
         Totals: {
@@ -687,7 +704,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Timeline"];
+                    "application/json": components["schemas"]["FollowUp"];
                 };
             };
             /** @description Validation Error */

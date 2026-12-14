@@ -94,8 +94,103 @@ function LinkOut({
   );
 }
 
+function brief(data: Models["FollowUp"]) {
+  const { question: q, distribution: d, position, matches, pages } = data;
+  const lines = [
+    "# " + pools[q.pool] + " · USDC withdrawals",
+    "",
+    "The initial " +
+      pages[0].withdrawals +
+      " withdrawals came from one position. This does not identify the people behind it.",
+    "",
+    "From ledger " +
+      q.end +
+      " through " +
+      (q.end + q.follow - 1) +
+      ", this position accounted for " +
+      matches.length +
+      " of " +
+      d.withdrawals +
+      " withdrawals.",
+    "",
+    "- Original position · " + units(d.same_position) + " USDC",
+    "- Other positions · " + units(d.other_positions) + " USDC",
+    "- All withdrawals · " + units(d.total) + " USDC",
+    "",
+    "These are gross withdrawals. They exclude the initial interval and other kinds of pool activity.",
+    "",
+    "Position " + position,
+    "",
+    "## Source records",
+    "",
+    ...pages.map(
+      (p, i) =>
+        "- " +
+        (i ? "Follow-up" : "Baseline") +
+        " · [" +
+        p.start +
+        "–" +
+        (p.end - 1) +
+        "](https://horizon.stellar.org/ledgers/" +
+        p.start +
+        ") · checked " +
+        date(p.checked_at),
+    ),
+    "",
+    "## Withdrawals after the baseline",
+    "",
+    ...pages
+      .slice(1)
+      .flatMap((p) =>
+        p.movements.flatMap((m) =>
+          m.entries
+            .filter(
+              (e) =>
+                e.action === "withdraw" || e.action === "withdraw_collateral",
+            )
+            .map(
+              (e) =>
+                "- [Ledger " +
+                m.ledger +
+                "](https://horizon.stellar.org/transactions/" +
+                m.tx +
+                "/effects?limit=200) · " +
+                units(e.amount.replace(/^-/, "")) +
+                " USDC · " +
+                (e.position === position ? "Original position" : e.position),
+            ),
+        ),
+      ),
+    "",
+  ];
+  return (
+    "data:text/markdown;charset=utf-8," + encodeURIComponent(lines.join("\n"))
+  );
+}
+
+function Matches({ data }: { data: Models["FollowUp"] }) {
+  const rows = data.matches.map((m, i) => (
+    <div className="row" key={i}>
+      <LinkOut href={"https://horizon.stellar.org/transactions/" + m.tx}>
+        Ledger {m.ledger}
+      </LinkOut>
+      <strong>{units(m.amount)} USDC</strong>
+    </div>
+  ));
+  return rows.length > 3 ? (
+    <details>
+      <summary>
+        Inspect {rows.length} matching withdrawals <ChevronDown size={16} />
+      </summary>
+      {rows}
+    </details>
+  ) : (
+    rows
+  );
+}
+
 function Follow({ baseline }: { baseline: Result }) {
-  const [data, set] = useState<Models["Timeline"]>();
+  const [data, set] = useState<Models["FollowUp"]>();
   const [busy, pending] = useState(false);
   const [error, fail] = useState("");
   const { pool, start, end } = baseline;
@@ -160,15 +255,21 @@ function Follow({ baseline }: { baseline: Result }) {
           <>
             <p>
               <strong>
-                {data.matches.length
-                  ? "Yes. The same position withdrew " +
-                    units(data.matches[0].amount.replace(/^-/, "")) +
-                    " USDC on ledger " +
-                    data.matches[0].ledger +
-                    " (" +
-                    (data.matches[0].ledger - end + 1) +
-                    " of 16)."
-                  : "No further withdrawal by this position in the next 16 ledgers."}
+                {data.matches.length > 1
+                  ? "The original position accounted for " +
+                    data.matches.length +
+                    " of the next " +
+                    data.distribution.withdrawals +
+                    " withdrawals."
+                  : data.matches.length
+                    ? "Yes. The same position withdrew " +
+                      units(data.matches[0].amount.replace(/^-/, "")) +
+                      " USDC on ledger " +
+                      data.matches[0].ledger +
+                      " (" +
+                      (data.matches[0].ledger - end + 1) +
+                      " of 16)."
+                    : "No further withdrawal by this position in the next 16 ledgers."}
               </strong>
             </p>
             <div className="track" aria-label="Next 16 ledgers">
@@ -198,28 +299,57 @@ function Follow({ baseline }: { baseline: Result }) {
               {data.matches.length === 1 ? "withdrawal" : "withdrawals"} · 0
               USDC spent
             </p>
-            {data.matches.map((m, i) => (
-              <div className="row" key={i}>
-                <LinkOut
-                  href={"https://horizon.stellar.org/transactions/" + m.tx}
-                >
-                  Ledger {m.ledger}
-                </LinkOut>
-                <strong>{units(m.amount)} USDC</strong>
+            <div className="volume">
+              <div>
+                <span>Original position</span>
+                <b>{units(data.distribution.same_position)} USDC</b>
               </div>
-            ))}
-            <a
-              className="out"
-              download={
-                "timeline-" + pool + "-" + start + "-" + (end + 16) + ".json"
-              }
-              href={
-                "data:application/json;charset=utf-8," +
-                encodeURIComponent(JSON.stringify(data, null, 2))
-              }
-            >
-              Export timeline <FileDown size={15} />
-            </a>
+              <div>
+                <span>All other positions</span>
+                <b>{units(data.distribution.other_positions)} USDC</b>
+              </div>
+            </div>
+            <p className="note">
+              Gross withdrawals in the next 16 ledgers. The original interval is
+              excluded.
+            </p>
+            <Matches data={data} />
+            <div className="sources">
+              <a
+                className="out"
+                download={"brief-" + pool + "-" + start + ".md"}
+                href={brief(data)}
+              >
+                Save research brief <FileDown size={15} />
+              </a>
+              <a
+                className="out"
+                download={
+                  "timeline-" + pool + "-" + start + "-" + (end + 16) + ".json"
+                }
+                href={
+                  "data:application/json;charset=utf-8," +
+                  encodeURIComponent(JSON.stringify(data, null, 2))
+                }
+              >
+                Export timeline <FileDown size={15} />
+              </a>
+            </div>
+            {end + 24 <= 4294967295 && (
+              <a
+                className="out"
+                href={
+                  "/research?pool=" +
+                  pool +
+                  "&start=" +
+                  (end + 16) +
+                  "&end=" +
+                  (end + 24)
+                }
+              >
+                Read the next eight ledgers free <ArrowRight size={15} />
+              </a>
+            )}
           </>
         )}
       </div>

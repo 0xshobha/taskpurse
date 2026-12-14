@@ -5,7 +5,7 @@ import pytest
 from test_research import change, header, op, pool
 
 from taskpurse.archive import Archive
-from taskpurse.follow import Investigation, investigate, join
+from taskpurse.follow import Investigation, distribution, investigate, join
 from taskpurse.ledger import Accounting, Gap
 
 
@@ -54,3 +54,30 @@ async def test_yieldblox_repeat():
     ]
     assert len(result.matches) == 1 and result.matches[0].ledger == 65943651
     result.validate_delivery(q, result.digest())
+
+
+def test_gross_followup_excludes_baseline_and_preserves_stroops():
+    q, p = mini()
+    assert distribution(join(q, p)).same_position == "0.0000003"
+    p[-1].movements[0].entries[0].position = "elsewhere"
+    d = distribution(join(q, p))
+    assert (
+        d.total == d.other_positions == "0.0000003" and d.same_position == "0.0000000"
+    )
+    p[-1].movements[0].entries[0].position = None
+    with pytest.raises(Gap, match="Incomplete position"):
+        distribution(join(q, p))
+
+
+@pytest.mark.skipif(os.getenv("PUBLIC_READS") != "1", reason="public archive opt-in")
+async def test_fixed_followup_concentration():
+    q = Investigation(pool="fixed", start=65934719, end=65934720, follow=16)
+    async with httpx.AsyncClient(timeout=15) as h:
+        t = await investigate(Archive(), h, q)
+    d = distribution(t)
+    assert (len(t.matches), d.withdrawals, d.positions) == (34, 35, 2)
+    assert (d.same_position, d.other_positions, d.total) == (
+        "666447.4288301",
+        "0.0900000",
+        "666447.5188301",
+    )

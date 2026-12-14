@@ -20,7 +20,7 @@ from stellar_sdk.soroban_rpc import SendTransactionStatus
 from . import buyer, receipts, store, testnet, worker
 from .budget import Book, Policy
 from .commerce import Order
-from .follow import Timeline
+from .follow import Timeline, distribution
 from .ledger import Json, require
 from .pricing import FEE_URL, forward_fee
 
@@ -166,6 +166,7 @@ class Trial:
                 report.validate_delivery(self.orders[0].question, primary.digest or "")
                 result = {
                     "answer": report.model_dump(mode="json", exclude={"pages"}),
+                    "distribution": distribution(report).model_dump(),
                     **result,
                 }
             return result

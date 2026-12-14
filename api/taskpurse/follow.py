@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .archive import MAX_WINDOW, Archive, Offline
-from .ledger import POOLS, USDC, Gap, Pool, Result, require
+from .ledger import POOLS, USDC, Gap, Pool, Result, money, require
 
 router = APIRouter(prefix="/v1")
 
@@ -59,6 +59,46 @@ class Timeline(BaseModel):
             "Wrong report or digest",
         )
         require(self == join(expected, self.pages), "Inconsistent timeline")
+
+
+class Distribution(BaseModel):
+    """Gross USDC withdrawn after the baseline, in positive amounts."""
+
+    withdrawals: int
+    positions: int
+    same_position: str
+    other_positions: str
+    total: str
+
+
+def distribution(t: Timeline) -> Distribution:
+    events = [pair for p in t.pages[1:] for pair in withdrawals(p)]
+    require(
+        len(events) == sum(p.withdrawals for p in t.pages[1:]),
+        "Incomplete position attribution",
+    )
+    # All amounts originate in ledger.money and keep exactly seven decimal places.
+    total = same = 0
+    for position, event in events:
+        raw = -int(event.amount.replace(".", ""))
+        require(
+            raw >= 0 and event.amount == money(-raw),
+            "Unexpected withdrawal precision or sign",
+        )
+        total += raw
+        if position == t.position:
+            same += raw
+    return Distribution(
+        withdrawals=len(events),
+        positions=len({p for p, _ in events}),
+        same_position=money(same),
+        other_positions=money(total - same),
+        total=money(total),
+    )
+
+
+class FollowUp(Timeline):
+    distribution: Distribution
 
 
 def withdrawals(page: Result) -> list[tuple[str, Repeat]]:
@@ -136,7 +176,7 @@ async def investigate(
 
 
 @router.post("/follow")
-async def follow(request: Request, question: Investigation) -> Timeline:
+async def follow(request: Request, question: Investigation) -> FollowUp:
     """Check up to sixteen more ledgers for repeat withdrawals. Free, no signing."""
     if question.follow > 16:
         raise HTTPException(
@@ -144,9 +184,10 @@ async def follow(request: Request, question: Investigation) -> Timeline:
         )
     try:
         async with asyncio.timeout(82):
-            return await investigate(
+            result = await investigate(
                 request.app.state.archive, request.app.state.http, question
             )
+            return FollowUp(**result.model_dump(), distribution=distribution(result))
     except Gap as exc:
         raise HTTPException(409, str(exc)) from exc
     except (Offline, TimeoutError) as exc:

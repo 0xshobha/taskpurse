@@ -1250,3 +1250,28 @@ footer a + a {
     justify-content: center;
   }
 }
+
+.volume {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: var(--light);
+}
+.volume span {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+}
+.volume b {
+  font: 500 15px var(--mono);
+  letter-spacing: -0.03em;
+}
+.volume div:first-child b {
+  color: var(--blue);
+}
+.follow .sources {
+  margin: 10px 0 0;
+  gap: 16px;
+}

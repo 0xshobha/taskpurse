@@ -85,3 +85,38 @@ test("follow the same YieldBlox position across both pages", async ({
     });
   }
 });
+test("separate gross withdrawal amounts and save the editor's source brief", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 920 });
+  await page.goto("/research");
+  await page.getByRole("button", { name: "Follow this position" }).click();
+  await expect(page.locator(".volume")).toContainText("666,447.4288301 USDC", {
+    timeout: 72000,
+  });
+  await expect(page.locator(".volume")).toContainText("0.09 USDC");
+  await expect(page.locator(".follow")).toContainText("34 of the next 35");
+  await expect(page.locator(".follow details .row")).toHaveCount(34);
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("link", { name: "Save research brief" }).click(),
+  ]);
+  const stream = await file.createReadStream();
+  let body = "";
+  for await (const chunk of stream) body += chunk.toString();
+  expect(body).toContain("666,447.5188301 USDC");
+  expect(body).toContain(
+    "90d5f8c0c0eeb3152d8fe123ef23fbb40758ccc69180b0c92c35e200627849cb",
+  );
+  expect(body.match(/effects\?limit=200/g)).toHaveLength(35);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+  if (process.env.EVIDENCE)
+    await page
+      .locator(".follow")
+      .screenshot({ path: process.env.EVIDENCE + "/fixed-follow-320.png" });
+  await page.getByRole("link", { name: /Read the next eight/ }).click();
+  await expect(page).toHaveURL(/start=65934736&end=65934744/);
+  await expect(page.locator(".net")).toContainText("−89,512.2930908");
+});
