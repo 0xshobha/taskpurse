@@ -1,4 +1,5 @@
 "use client";
+import { priceInput, units, micro } from "../amounts";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -50,24 +51,8 @@ const pools = { fixed: "Blend Fixed V2", yieldblox: "Blend YieldBlox V2" };
 const date = (s: string) =>
   new Date(s).toISOString().replace("T", " ").slice(0, 19) + " UTC";
 const short = (s: string) => s.slice(0, 7) + "…" + s.slice(-6);
-const units = (s: string) => {
-  const [whole, part] = s.split(".");
-  const digits = part?.replace(/0+$/, "");
-  return (
-    whole.replace("-", "−").replace(/\B(?=(\d{3})+(?!\d))/g, ",") +
-    (digits ? "." + digits : "")
-  );
-};
-const micro = (n: number) =>
-  units(Math.floor(n / 1e6) + "." + String(n % 1e6).padStart(6, "0"));
 const pretty = (v: string) =>
   v.replaceAll("_", " ").replace(/^./, (x) => x.toUpperCase());
-const priceInput = (v: string) => {
-  if (!/^\d{1,4}(\.\d{1,6})?$/.test(v))
-    throw new Error("Enter 0–9999 USDC with up to six decimals.");
-  const [a, b = ""] = v.split(".");
-  return Number(a) * 1e6 + Number(b.padEnd(6, "0"));
-};
 async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
   const r = await fetch("/api/v1/" + path, { signal, cache: "no-store" });
   const body = await r.json().catch(() => null);

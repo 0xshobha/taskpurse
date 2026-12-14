@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowUpRight } from "lucide-react";
+import { HeaderAction } from "./header-action";
 import "@fontsource-variable/archivo";
 import "@fontsource/ibm-plex-mono/latin-500.css";
 import "./style.css";
@@ -32,11 +32,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             </div>
             <span className="testnet">
               <i />
-              Testnet spending
+              Testnet preview
             </span>
-            <Link className="button dark" href="/research">
-              Open app <ArrowUpRight size={17} />
-            </Link>
+            <HeaderAction />
           </nav>
         </header>
         <main id="main">{children}</main>
