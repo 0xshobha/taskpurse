@@ -2,7 +2,7 @@
 
 Give a research agent a spending limit. Let it show what it can learn for free before paying for more.
 
-Nightshift, the first agent, answers a specific question. When USDC leaves a Blend pool on Stellar, how much of the change can we explain from the ledger? In Fixed V2 ledger [65,934,719](https://stellar.expert/explorer/public/ledger/65934719), fifteen withdrawals came from a single position. Counting recipients would be a poor way to estimate the number of lenders who left.
+Nightshift, the first agent, answers a specific question. When USDC leaves a Blend pool on Stellar, how much of the change can we explain from the ledger? In Fixed V2 ledger [65,934,719](https://stellar.expert/explorer/public/ledger/65934719), fifteen withdrawals came from a single position. Counting recipients would be a poor way to estimate how many lenders left. Follow the next 16 ledgers. The same position accounted for 34 of 35 withdrawals, totaling 666,447.4288301 USDC. [The remaining withdrawal](https://horizon.stellar.org/transactions/90d5f8c0c0eeb3152d8fe123ef23fbb40758ccc69180b0c92c35e200627849cb/effects?limit=200) was just 0.09 USDC.
 
 ## Try it locally
 
@@ -14,10 +14,11 @@ Use Linux or WSL, Bash 5, Docker Compose v2, Node 22, pnpm 10, uv with Python 3.
 
 The launcher installs locked packages, starts a private PostgreSQL instance, applies the schema, builds the site and starts both servers on loopback. Use Ctrl+C to stop the servers. Run `docker compose stop db` to stop PostgreSQL while keeping its volume. The local database trusts connections through the project’s private Unix socket. Keep the checkout private to your OS user.
 
-1. Open [Nightshift](http://127.0.0.1:3032/research). The first answer should show a 1,420,392.1990158 USDC drop and 15 withdrawals from one position. In the separate [YieldBlox case](http://127.0.0.1:3032/research?case=repeat), click **Follow this position**. Expect another [1.0804561 USDC withdrawal](https://horizon.stellar.org/transactions/ba4547d022cfb15a41e419998e9b099ac362933bda8355f7281548d9352353a1/effects?limit=200) in ledger 65,943,651. Choose **Export timeline** to check the position across all three pages. You can also read a custom range of up to eight ledgers. The end is exclusive. An unavailable source leaves the answer unresolved.
+1. Open [Nightshift](http://127.0.0.1:3032/research). The first answer should show a 1,420,392.1990158 USDC drop and 15 withdrawals from one position. Click **Follow this position** and **Save research brief** for the breakdown and links to all 35 follow-up withdrawals. In the separate [YieldBlox case](http://127.0.0.1:3032/research?case=repeat), click **Follow this position**. Expect another [1.0804561 USDC withdrawal](https://horizon.stellar.org/transactions/ba4547d022cfb15a41e419998e9b099ac362933bda8355f7281548d9352353a1/effects?limit=200) in ledger 65,943,651. Choose **Export timeline** to check the position across all three pages. You can also read a custom range of up to eight ledgers. The end is exclusive. An unavailable source leaves the answer unresolved.
 2. [Compare two research jobs](http://127.0.0.1:3032/#budget). Compare the defaults, then give YieldBlox first priority and compare again. With the default 1.30 on Stellar and 0.10 on Base, the first job needs 0.50 from Stellar plus the current forwarding fee. If the fee fits the 0.06 cap, both jobs fit with the reserve set to zero. Protect 0.40 and only the first fits. Estimates use a live Circle sandbox quote when forwarding is needed. Last preview uses this browser’s cookie.
 3. Optionally, [check a recent transfer](http://127.0.0.1:3032/verify) with a public Stellar Testnet CCTP burn hash for Base Sepolia. A match requires a finalized mint. The RPC must still retain the source transaction. One external example checked on December 14, 2026 went from [Stellar Testnet](https://horizon-testnet.stellar.org/transactions/73c3f64e9581fac7cf7539d89866ac2d1f3611932242585f85a6e0bf18282233) to [Base Sepolia](https://sepolia.basescan.org/tx/0x83d46ed3ee676716715cc410e26b18ce4ecb5849cceb3a82a4004db61ba0369e). Copy `73c3f64e9581fac7cf7539d89866ac2d1f3611932242585f85a6e0bf18282233` to replay the read while history is available. This transfer was unrelated to TaskPurse.
-4. Open the [developer guide](http://127.0.0.1:3032/developers) or the [OpenAPI document](http://127.0.0.1:3032/api/openapi.json).
+4. Open [Verify](http://127.0.0.1:3032/verify) and press **Check treasury**. Compare the code hash, gross spending, reserve rule and actual USDC balance. This check is independent of the sample transfer.
+5. Open the [developer guide](http://127.0.0.1:3032/developers) or the [OpenAPI document](http://127.0.0.1:3032/api/openapi.json).
 
 ## What runs
 
@@ -32,17 +33,27 @@ flowchart LR
     Preview --> DB[(PostgreSQL)]
     API --> Verify[Transfer checker]
     Verify --> Records[Stellar Testnet, Circle Iris, Base Sepolia]
+    API --> Treasury[Deployment verifier]
+    Treasury --> Stellar[Stellar Testnet RPC and Horizon]
 ```
 
 The research engine is deterministic. It compares contract events with the pool’s USDC balance changes, preserves seven decimal places and flags unexplained movements. Accounting for pool cash does not establish the motive for a transfer. Public results can be cached in memory for 15 minutes.
 
-The browser cannot sign or send funds. Preview balances and task prices are user inputs. There is no spending worker for previews. The separate [Soroban treasury](treasury/src/lib.rs) enforces a fixed recipient, limits, a floor, expiration and revocation. Its local tests use a stand-in messenger. The transfer checker reads public transactions independently of that contract. This checkout makes no claim of a deployed treasury or a completed TaskPurse purchase.
+The browser cannot sign or send funds. Preview balances and task prices are user inputs. There is no spending worker for previews. The separate [Soroban treasury](treasury/src/lib.rs) enforces a fixed recipient, limits, a floor, expiration and revocation. Its local tests use a stand-in messenger. The transfer checker reads public transactions independently of that contract. The [operator guide](docs/operator.md) covers the separate first-party seller, unsigned preflight and opt-in testnet flow.
+
+## Stellar Testnet deployment
+
+The [fixed treasury](https://stellar.expert/explorer/testnet/contract/CBJTRQ6FEFLZGJA5ORV5QEJLZD4TG5W7ZAXHGYISEMAX2UG5LAYL5CZG) was [created in ledger 6,249,083](https://horizon-testnet.stellar.org/transactions/f57d077d8c7f01dc4d85ff254f5ded5c473bd17a40abae425ab0c9955055e142). Its mandate ends December 14, 2026 at 19:23:52 UTC. An expired mandate prevents new dispatch. Testnet resets and history retention may eventually remove records.
+
+- Contract `CBJTRQ6FEFLZGJA5ORV5QEJLZD4TG5W7ZAXHGYISEMAX2UG5LAYL5CZG`
+- Wasm SHA-256 `3beb841e82fe9292b2e3df82d06fb6aa87f4d5191ae4487999cdafc9e27b830a`
+- The [public check](http://127.0.0.1:3032/api/v1/treasury) recomputes the deployment transaction and address, compares its constructor and code to the live contract, and reads the token balance and messenger allowance. A deployment alone establishes no purchase.
 
 ## Treasury controls
 
 Run `./treasury/build` with Stellar CLI 30 on your PATH. It builds the two optimized artifacts in separate directories, then runs the native and compiled contract tests.
 
-- **Fixed** uses the original allowance. The unsigned trial targets this variant.
+- **Fixed** uses the original allowance. The operator trial uses this variant.
 - **Hybrid** starts at zero. To raise the spending ceiling, a client must provide both a user-verified WebAuthn P-256 assertion and an independent ML-DSA-65 signature. The contract checks the same challenge for both. It binds the Stellar network, contract, policy version, old and new ceilings, and deadline. The original allowance remains an absolute cap.
 
 The [hybrid checks](treasury/src/hybrid.rs) protect raises only. The original owner can still stop the agent and reclaim funds to the owner address. The factors are fixed at deployment. This version accepts a 37-byte authenticator response without extensions and requires a same-origin assertion. The tests use software signatures. A hardware passkey and a live hybrid deployment have not been verified. See [Stellar’s quantum readiness guide](https://developers.stellar.org/docs/build/quantum-readiness).
