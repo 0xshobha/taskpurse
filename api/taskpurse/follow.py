@@ -46,12 +46,23 @@ class Timeline(BaseModel):
     matches: list[Repeat]
     pages: list[Result]
 
+    @staticmethod
+    def _sha256(value: dict[str, object]) -> str:
+        encoded = json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
+        return hashlib.sha256(encoded).hexdigest()
+
     def digest(self) -> str:
-        return hashlib.sha256(
-            json.dumps(
-                self.model_dump(mode="json"), sort_keys=True, separators=(",", ":")
-            ).encode()
-        ).hexdigest()
+        """Hash of the delivered file, including the original observation times."""
+        return self._sha256(self.model_dump(mode="json"))
+
+    def content_digest(self) -> str:
+        """Reproducible research. Preserve ledger close times and omit only read times."""
+        content = self.model_dump(
+            mode="json",
+            include=set(Timeline.model_fields),
+            exclude={"pages": {"__all__": {"checked_at"}}},
+        )
+        return self._sha256(content)
 
     def validate_delivery(self, expected: Investigation, digest: str) -> None:
         require(

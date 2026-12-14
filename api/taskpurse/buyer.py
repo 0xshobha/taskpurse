@@ -254,10 +254,10 @@ async def deliver(
     # Verify the domain claim using fresh public reads before accepting delivery.
     check = await investigate(Archive(), http, o.question)
 
-    def content(t: Timeline) -> Json:
-        return t.model_dump(exclude={"pages": {"__all__": {"checked_at"}}})
-
-    require(content(check) == content(report), "Independent verification disagrees")
+    require(
+        check.content_digest() == report.content_digest(),
+        "Independent verification disagrees",
+    )
     with store.connect() as db, db.transaction():
         store.consume(
             db,

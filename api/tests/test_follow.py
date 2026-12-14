@@ -1,11 +1,12 @@
 import os
+from datetime import timedelta
 
 import httpx
 import pytest
 from test_research import change, header, op, pool
 
 from taskpurse.archive import Archive
-from taskpurse.follow import Investigation, distribution, investigate, join
+from taskpurse.follow import FollowUp, Investigation, distribution, investigate, join
 from taskpurse.ledger import Accounting, Gap
 
 
@@ -81,3 +82,31 @@ async def test_fixed_followup_concentration():
         "0.0900000",
         "666447.5188301",
     )
+
+
+def test_content_hash_excludes_local_read_times_but_pins_ledger_data():
+    q, pages = mini(24)
+    original = join(q, pages)
+    repeat = original.model_copy(deep=True)
+    for p in repeat.pages:
+        p.checked_at += timedelta(hours=2)
+    assert repeat.digest() != original.digest()
+    assert repeat.content_digest() == original.content_digest()
+    summary = FollowUp(**repeat.model_dump(), distribution=distribution(repeat))
+    assert summary.content_digest() == original.content_digest()
+    for update in ("time", "action", "position", "ledger", "total", "scope"):
+        changed = repeat.model_copy(deep=True)
+        page = changed.pages[-1]
+        if update == "time":
+            page.headers[0].closed_at += timedelta(seconds=1)
+        if update == "action":
+            page.movements[0].entries[0].action = "repay"
+        if update == "position":
+            changed.position = "another"
+        if update == "ledger":
+            page.headers[-1].hash = "0" * 64
+        if update == "total":
+            page.cash_delta = "-0.0000004"
+        if update == "scope":
+            changed.question = q.model_copy(update={"follow": 23})
+        assert changed.content_digest() != original.content_digest()
