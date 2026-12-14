@@ -175,15 +175,23 @@ async def public_run(request: Request) -> Run:
         ) from exc
 
 
+class Reconstruction(FollowUp):
+    content_sha256: str
+
+
 @router.get("/research")
-async def public_research(request: Request) -> FollowUp:
+async def public_research(request: Request) -> Reconstruction:
     """Recompute the public trial question with no wallet and no payment."""
     try:
         async with asyncio.timeout(95):
             report = await investigate(
                 request.app.state.archive, request.app.state.http, QUESTION
             )
-            return FollowUp(**report.model_dump(), distribution=distribution(report))
+            return Reconstruction(
+                **report.model_dump(),
+                distribution=distribution(report),
+                content_sha256=report.content_digest(),
+            )
     except Exception as exc:
         raise HTTPException(
             503,

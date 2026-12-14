@@ -20,6 +20,15 @@ for (const width of [1440, 320])
       { timeout: 99000 },
     );
     await expect(page.locator(".strip .hit")).toHaveCount(1);
+    const compare = page.getByText("Reproduce this result");
+    await compare.click();
+    await expect(page.locator(".checksum code").first()).toHaveText(
+      "0d85fb80661a6676e63d9f0a3a6f238d2bcd77629d64cf5cf2e4e8623a2243dc",
+    );
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    await compare.click();
     await expect(
       page.getByRole("link", { name: "Agent dispatch" }),
     ).toHaveAttribute("href", /d4edaed00f7b72/);

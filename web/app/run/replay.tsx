@@ -13,7 +13,7 @@ import { brief } from "../research/brief";
 
 type Data = components["schemas"];
 type Trial = Data["Run"];
-type Finding = Data["FollowUp"];
+type Finding = Data["Reconstruction"];
 type Reads = { run: Trial; "run/research": Finding };
 const stellar = "https://horizon-testnet.stellar.org/transactions/";
 const base = "https://sepolia.basescan.org/tx/";
@@ -131,7 +131,7 @@ function Answer() {
             <span>{r.question.end + 23}</span>
           </div>
           {r.matches.map((m) => (
-            <div className="row" key={m.tx}>
+            <div className="row" key={m.ledger + m.tx + m.amount}>
               <Source
                 href={
                   "https://horizon.stellar.org/transactions/" +
@@ -145,9 +145,21 @@ function Answer() {
             </div>
           ))}
           <p className="note">
-            This is a fresh reconstruction from public records. A shared
-            position can serve many people.
+            Nightshift checked public records. A shared position can serve many
+            people.
           </p>
+          <details className="checksum">
+            <summary>Reproduce this result</summary>
+            <p>
+              Compare this SHA-256 with a separate agent’s reconstruction. It
+              covers every ledger and movement. Only local read times are
+              omitted.
+            </p>
+            <code>{r.content_sha256}</code>
+            <a className="out" href="/developers#agent">
+              Run the MCP tools →
+            </a>
+          </details>
           <div className="sources">
             <a className="out" href={brief(r)} download="yieldblox-brief.md">
               Save brief <FileDown size={16} />

@@ -468,6 +468,19 @@ export interface components {
             /** Decisions */
             decisions: components["schemas"]["Choice"][];
         };
+        /** Reconstruction */
+        Reconstruction: {
+            question: components["schemas"]["Investigation"];
+            /** Position */
+            position: string;
+            /** Matches */
+            matches: components["schemas"]["Repeat"][];
+            /** Pages */
+            pages: components["schemas"]["Result"][];
+            distribution: components["schemas"]["Distribution"];
+            /** Content Sha256 */
+            content_sha256: string;
+        };
         /** Repeat */
         Repeat: {
             /** Ledger */
@@ -943,7 +956,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["FollowUp"];
+                    "application/json": components["schemas"]["Reconstruction"];
                 };
             };
         };
