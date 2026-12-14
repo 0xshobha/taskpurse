@@ -9,6 +9,7 @@ export function GET() {
       "",
       "## Documentation",
       "- [API and units](" + origin + "developers)",
+      "- [Read-only MCP tools](" + origin + "developers#agent)",
       "- [OpenAPI](" + origin + "api/openapi.json)",
       "- [Recorded testnet run](" + origin + "run)",
       "- [Nightshift research](" + origin + "research)",

@@ -15,6 +15,9 @@ dependencies = [
     "eth-account>=0.13",
 ]
 [dependency-groups]
+agent = [
+    "mcp>=2.3,<3",
+]
 dev = ["ruff", "pytest", "pytest-asyncio", "mypy", "types-requests"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

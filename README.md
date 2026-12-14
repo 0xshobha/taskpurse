@@ -20,6 +20,21 @@ The launcher installs locked packages, starts a private PostgreSQL instance, app
 4. Open [Verify](http://127.0.0.1:3032/verify) and press **Check treasury**. Compare the code hash, gross spending, reserve rule and actual USDC balance. This check is independent of the sample transfer.
 5. Open the [developer guide](http://127.0.0.1:3032/developers) or the [OpenAPI document](http://127.0.0.1:3032/api/openapi.json).
 
+## Connect a research agent
+
+An MCP client can run [Nightshift](api/taskpurse_mcp.py) directly with Python 3.13 and uv. The two tools read public records from the Stellar archive and Horizon. They run over local stdio with no database, site, API key, wallet or payment service. Replace the path with the absolute path to this checkout’s `api` directory. Use `uv` as the command and the remaining words as individual arguments. Allow up to two minutes for public reads.
+
+```sh
+uv --directory /absolute/path/to/taskpurse/api run --frozen --isolated --group agent python -m taskpurse_mcp
+```
+
+Ask your agent to check YieldBlox from 65,943,628 for eight ledgers, then follow the original withdrawal position for 24 more. Require the first repeat ledger, amount, source link and content hash.
+
+- `taskpurse_check_pool` takes `pool` (fixed or yieldblox), `start` and `count` (1–8). An unexplained transaction prevents confident attribution.
+- `taskpurse_follow_position` also takes `follow` (1–32). It requires a single baseline withdrawal position. It reports gross withdrawals after that baseline. The result includes a reproducible SHA-256 of the full timeline with only local read times excluded.
+
+The direct client can reconstruct the research for free. A saved order and authenticated redelivery belong to the separate operator workflow.
+
 ## What runs
 
 ```mermaid
@@ -65,6 +80,7 @@ Run from the project root. Database checks require the local database. Browser c
 ```sh
 (cd api && uv run ruff check . && uv run mypy taskpurse && uv run pytest -q)
 (cd api && TEST_POSTGRES=1 PUBLIC_READS=1 uv run pytest -q)
+(cd api && PUBLIC_READS=1 uv run --frozen --isolated --group agent pytest -q tests/test_mcp.py)
 (cd web && pnpm lint && pnpm check && pnpm exec playwright install chromium && pnpm test)
 (cd treasury && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked)
 ./treasury/build
@@ -74,4 +90,4 @@ Set `REFERENCE_BURN` to a retained 64-character Stellar Testnet burn hash to inc
 
 ## Dependencies
 
-See [pnpm](web/pnpm-lock.yaml), [uv](api/uv.lock) and [Cargo](treasury/Cargo.lock) for exact versions. React, Next.js, Motion, Three.js, FastAPI, Pydantic and the Ethereum account libraries use MIT licenses. HTTPX and Uvicorn use BSD-3-Clause, Psycopg LGPL-3.0-only, and the Stellar and Soroban SDKs Apache-2.0. Archivo and IBM Plex Mono use OFL-1.1. Lucide uses ISC. GSAP has its own [standard license](https://gsap.com/standard-license/).
+See [pnpm](web/pnpm-lock.yaml), [uv](api/uv.lock) and [Cargo](treasury/Cargo.lock) for exact versions. React, Next.js, Motion, Three.js, FastAPI, Pydantic, the MCP Python SDK and the Ethereum account libraries use MIT licenses. HTTPX and Uvicorn use BSD-3-Clause, Psycopg LGPL-3.0-only, and the Stellar and Soroban SDKs Apache-2.0. Archivo and IBM Plex Mono use OFL-1.1. Lucide uses ISC. GSAP has its own [standard license](https://gsap.com/standard-license/).

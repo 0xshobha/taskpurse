@@ -81,6 +81,27 @@ export default function Developers() {
       <Link href="/research?case=exits" className="out">
         Open the withdrawal case →
       </Link>
+      <h2 id="agent">Can my agent check this?</h2>
+      <p>
+        Yes. From a local checkout, use the command below with a client that
+        supports MCP over stdio. Replace the example path with the absolute path
+        to the api directory. The tools read Stellar directly without the site,
+        a database or a wallet.
+      </p>
+      <code className="call">
+        uv --directory /absolute/path/to/taskpurse/api run --frozen --isolated
+        --group agent python -m taskpurse_mcp
+      </code>
+      <p>
+        Ask your agent to call <b>taskpurse_check_pool</b> with pool yieldblox,
+        start 65943628 and count 8. Then call <b>taskpurse_follow_position</b>{" "}
+        with the same inputs and follow 24. Compare the first repeat ledger,
+        amount and content hash to the recorded run. Allow two minutes for a
+        cold read.
+      </p>
+      <Link href="/run" className="out">
+        Check the testnet run →
+      </Link>
       <h2>How much can an agent spend here?</h2>
       <p>
         Zero. The web app runs read-only investigations and budget previews.
