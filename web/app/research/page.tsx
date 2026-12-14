@@ -1,8 +1,10 @@
+import { canonical } from "../site";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import Workspace from "./workspace";
 
 export const metadata: Metadata = {
+  alternates: canonical("/research"),
   title: "Nightshift · Blend pool research",
   description:
     "Trace withdrawals, loan repayments, and changes in USDC held by a Blend pool on Stellar. Check the source ledgers without signing.",

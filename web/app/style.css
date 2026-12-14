@@ -1119,3 +1119,74 @@ form {
     font-size: 13px;
   }
 }
+.guide {
+  max-width: 780px;
+  padding-block: clamp(48px, 7vw, 100px);
+  overflow-wrap: anywhere;
+}
+.guide h1 {
+  margin: 22px 0;
+  font-size: clamp(41px, 6.2vw, 78px);
+  letter-spacing: -0.052em;
+}
+.guide > p {
+  font-size: 18px;
+  line-height: 1.57;
+  color: var(--muted);
+  margin: 16px 0;
+}
+.guide h2 {
+  margin: 42px 0 15px;
+}
+.call {
+  margin: 22px 0;
+  background: var(--ink);
+  color: #fff;
+  padding: 22px;
+  border-radius: 9px;
+  font-size: 15px;
+}
+.checkBox {
+  padding: clamp(18px, 4vw, 42px);
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 10px;
+  margin: 36px 0;
+}
+.checkBox form {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+.checkBox input {
+  font-size: 15px;
+}
+.checkBox button {
+  align-self: start;
+}
+.verified {
+  margin-top: 36px;
+}
+.verified h2 {
+  margin: 15px 0 25px;
+  font-size: clamp(25px, 3vw, 38px);
+}
+.verified .eyebrow {
+  color: var(--green);
+}
+footer a + a {
+  margin-left: 0;
+}
+@media (max-width: 960px) {
+  .testnet {
+    display: none;
+  }
+  .navlinks {
+    margin-left: auto;
+  }
+}
+@media (max-width: 720px) {
+  footer a {
+    font-size: 13px;
+  }
+}

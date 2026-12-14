@@ -1,9 +1,24 @@
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { Planner } from "./planner";
+import { canonical } from "./site";
+export const metadata = { alternates: canonical("/") };
+const schema = {
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  name: "TaskPurse",
+  applicationCategory: "BusinessApplication",
+  operatingSystem: "Web",
+  description:
+    "Investigate USDC movements on Stellar and preview costs for two research jobs.",
+};
 export default function Home() {
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
+      />
       <Planner />
       <section className="how" id="how">
         <div className="wrap">

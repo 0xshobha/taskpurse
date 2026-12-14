@@ -1,29 +1,99 @@
 import Link from "next/link";
-export const metadata = { title: "Developers" };
+import { canonical } from "../site";
+export const metadata = {
+  title: "Nightshift developer guide",
+  description:
+    "Use TaskPurse’s public read API to check USDC movements, investigate claims and verify Stellar Testnet transfers.",
+  alternates: canonical("/developers"),
+};
 export default function Developers() {
+  const example = "/api/v1/research?pool=fixed&start=65934719&end=65934720";
   return (
-    <article className="wrap work">
-      <div className="eyebrow">TaskPurse / HTTP API</div>
-      <h1>Read a pool balance change</h1>
+    <article className="wrap work guide">
+      <div className="eyebrow">
+        <span className="disc" /> TaskPurse / Developer guide
+      </div>
+      <h1>Trace a pool balance change.</h1>
       <p>
-        Request one to eight Stellar ledgers without a wallet or API key. The
-        start is inclusive and the end is exclusive.
+        Nightshift reads the public USDC movements of a Blend pool on Stellar.
+        It compares successful contract events with changes to the pool’s USDC
+        balance. The read takes no wallet, signature or API key.
       </p>
-      <Link
-        className="out"
-        href="/api/v1/research?pool=fixed&start=65934719&end=65934720"
-        prefetch={false}
-      >
-        Open example JSON ↗
+      <div className="sources">
+        <a className="button" href={example}>
+          Open example JSON ↗
+        </a>
+        <a className="out" href="/api/openapi.json">
+          OpenAPI schema ↗
+        </a>
+      </div>
+      <h2>What can the ledger tell me?</h2>
+      <p>
+        Count withdrawal positions separately from receiving addresses. A
+        position can pay many addresses. Neither count identifies individual
+        people.
+      </p>
+      <code className="call">GET {example}</code>
+      <p>
+        Set <b>pool</b> to <b>fixed</b> or <b>yieldblox</b>. Choose one to eight
+        consecutive ledgers. Include the start and exclude the end. A completed
+        public read can be reused for 15 minutes.
+      </p>
+      <p>
+        <b>cash_delta</b> is a seven-decimal USDC string. Positive means more
+        cash held by the pool. A lender’s withdrawal limit depends on other
+        factors. Check <b>unmatched_transactions</b> even if residuals sum to
+        zero.
+      </p>
+      <div className="sources">
+        <Link href="/research" className="out">
+          Run Nightshift →
+        </Link>
+        <a
+          className="out"
+          href="https://developers.stellar.org/docs/data/apis/rpc/api-reference/methods/getLedgers"
+        >
+          Stellar RPC ↗
+        </a>
+        <a
+          className="out"
+          href="https://github.com/blend-capital/blend-utils/blob/main/mainnet.contracts.json"
+        >
+          Pool contracts ↗
+        </a>
+      </div>
+      <h2>How much can an agent spend here?</h2>
+      <p>
+        Zero. The web app runs read-only investigations and budget previews.
+        Compare two research prices and assign priority. The planner uses Base
+        funds first and includes the current Circle sandbox forwarding fee in
+        the Stellar shortfall. A preview cannot become a transfer.
+      </p>
+      <p>
+        Price and fee fields ending in <b>_micro</b> are millionths of a test
+        USDC. Fields ending in <b>_units</b> for Stellar use ten-millionths. The
+        quote excludes gas. Saved previews use an HTTP-only browser cookie.
+      </p>
+      <Link href="/#budget" className="out">
+        Compare two jobs →
       </Link>
+      <h2>How do I check a delayed transfer?</h2>
       <p>
-        Amounts use seven decimal places. A 409 means incomplete coverage. A 503
-        means a source is unavailable. Retry the same range. No read can
-        authorize spending.
+        Use the original burn hash on Stellar Testnet. The checker matches the
+        CCTP message to a finalized Base Sepolia receipt and checks the USDC
+        credit. It cannot establish delivery by a seller.
       </p>
-      <a className="out" href="/api/openapi.json">
-        OpenAPI schema ↗
-      </a>
+      <code className="call">GET /api/v1/transfers/&#123;burn&#125;</code>
+      <Link href="/verify" className="out">
+        Check a transfer →
+      </Link>
+      <h2>What happens when a source is missing?</h2>
+      <p>
+        HTTP 409 means the data is incomplete or conflicting. With HTTP 503,
+        retry after the source recovers. HTTP 422 means the request needs
+        correcting. Wait for the current request to finish before retrying.
+        Archive reads run at most three at a time per service process.
+      </p>
     </article>
   );
 }

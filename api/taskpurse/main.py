@@ -1,10 +1,10 @@
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Annotated
 
 import httpx
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 
 from .archive import MAX_WINDOW, Archive, Offline
 from .ledger import Gap, Pool, Result
@@ -31,6 +31,18 @@ app = FastAPI(
 )
 Ledger = Annotated[int, Query(ge=1, le=4294967295)]
 Micro = Annotated[int, Query(ge=0, le=10**10)]
+
+
+@app.middleware("http")
+async def private_results(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    response = await call_next(request)
+    if request.url.path.startswith("/v1/"):
+        response.headers["X-Robots-Tag"] = "noindex, nofollow"
+        response.headers["Cache-Control"] = "private, no-store"
+        response.headers["Referrer-Policy"] = "no-referrer"
+    return response
 
 
 @app.get("/v1/research")

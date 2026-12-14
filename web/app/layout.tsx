@@ -1,3 +1,4 @@
+import { origin } from "./site";
 import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
@@ -6,6 +7,7 @@ import "@fontsource-variable/archivo";
 import "@fontsource/ibm-plex-mono/latin-500.css";
 import "./style.css";
 export const metadata: Metadata = {
+  metadataBase: origin,
   title: {
     default: "TaskPurse — Spending limits for research agents",
     template: "%s · TaskPurse",
@@ -28,6 +30,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             </Link>
             <div className="navlinks">
               <Link href="/#how">How it works</Link>
+              <Link href="/verify">Verify transfer</Link>
               <Link href="/developers">Developers</Link>
             </div>
             <span className="testnet">
@@ -41,6 +44,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         <footer className="wrap">
           <strong>TaskPurse</strong>
           <span>Public ledger reads · Testnet estimates</span>
+          <Link href="/verify">Verify transfer</Link>
           <Link href="/developers">Developers ↗</Link>
         </footer>
       </body>
