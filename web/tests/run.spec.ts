@@ -29,6 +29,20 @@ for (const width of [1440, 320])
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width);
     await compare.click();
+    const [brief] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("link", { name: "Save public research brief" }).click(),
+    ]);
+    const stream = await brief.createReadStream();
+    let text = "";
+    for await (const chunk of stream) text += chunk.toString();
+    expect(text).toContain(
+      "content_sha256 = 0d85fb80661a6676e63d9f0a3a6f238d2bcd77629d64cf5cf2e4e8623a2243dc",
+    );
+    expect(text).toContain(
+      "pool = yieldblox\n- start = 65943628\n- count = 8\n- follow = 24",
+    );
+    expect(text).toContain("ba4547d022cf");
     await expect(
       page.getByRole("link", { name: "Agent dispatch" }),
     ).toHaveAttribute("href", /d4edaed00f7b72/);

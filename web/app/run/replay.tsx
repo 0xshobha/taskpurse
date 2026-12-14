@@ -165,7 +165,7 @@ function Answer() {
           </details>
           <div className="sources">
             <a className="out" href={brief(r)} download="yieldblox-brief.md">
-              Save brief <FileDown size={16} />
+              Save public research brief <FileDown size={16} />
             </a>
             <Source href="/api/v1/run/research">
               Inspect all four intervals
@@ -287,7 +287,7 @@ function Credit({ run: r, refresh }: { run: Trial; refresh: () => void }) {
     </section>
   );
 }
-function Purchase({ run: r }: { run: Trial }) {
+function Purchase({ run: r, refresh }: { run: Trial; refresh: () => void }) {
   const sale = r.settlement;
   return (
     <section className="paper runSection sale">
@@ -315,6 +315,14 @@ function Purchase({ run: r }: { run: Trial }) {
         <Source href={base + r.settlement_hash}>Payment block</Source>
         <strong>{r.settlement_block ?? "Unavailable"}</strong>
       </div>
+      {!sale && (
+        <div className="row">
+          <button className="outline" onClick={refresh}>
+            <RefreshCw size={16} /> Recheck payment
+          </button>
+          <span>Finalized through {r.finalized_block}</span>
+        </div>
+      )}
       {sale && (
         <>
           <div className="row">
@@ -362,7 +370,7 @@ export function Replay() {
         <>
           <Funding run={data} />
           <Credit run={data} refresh={refresh} />
-          <Purchase run={data} />
+          <Purchase run={data} refresh={refresh} />
         </>
       ) : (
         <section className="paper runSection">

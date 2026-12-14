@@ -7,7 +7,7 @@ export const pools = {
 };
 export const date = (s: string) =>
   new Date(s).toISOString().replace("T", " ").slice(0, 19) + " UTC";
-export function brief(data: Models["FollowUp"]) {
+export function brief(data: Models["FollowUp"] | Models["Reconstruction"]) {
   const { question: q, distribution: d, position, matches, pages } = data;
   const lines = [
     "# " + pools[q.pool] + " · USDC withdrawals",
@@ -33,6 +33,23 @@ export function brief(data: Models["FollowUp"]) {
     "These are gross withdrawals. They exclude the initial interval and other kinds of pool activity.",
     "",
     "Position " + position,
+    "",
+    "## Reproduce this public research",
+    "",
+    "Use taskpurse_follow_position with these inputs.",
+    "",
+    "- pool = " + q.pool,
+    "- start = " + q.start,
+    "- count = " + (q.end - q.start),
+    "- follow = " + q.follow,
+    ...("content_sha256" in data
+      ? [
+          "",
+          "Timeline content_sha256 = " + data.content_sha256,
+          "",
+          "The hash covers the timeline with local read times omitted. This public brief is independent of the seller’s order and payment records.",
+        ]
+      : []),
     "",
     "## Source records",
     "",

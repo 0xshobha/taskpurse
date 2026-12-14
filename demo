@@ -46,7 +46,7 @@ children+=("$!")
 for try in {1..60}; do
   if curl -fs -o /dev/null --max-time 2 http://127.0.0.1:8132/openapi.json &&
      curl -fs -o /dev/null --max-time 2 http://127.0.0.1:3032/api/openapi.json; then
-    echo "Open http://127.0.0.1:3032/research to start. Press Ctrl+C to stop both servers."
+    echo "Open http://127.0.0.1:3032/run to start. Press Ctrl+C to stop both servers."
     wait -n
     exit $?
   fi

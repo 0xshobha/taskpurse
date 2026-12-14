@@ -16,8 +16,9 @@ export default function RunPage() {
       </div>
       <h1>One job across two networks.</h1>
       <p className="dek">
-        Nightshift followed a withdrawal on Stellar. The research service quoted
-        in USDC on Base. See the finding first, then check what the agent spent.
+        Two research jobs shared one Stellar budget. Only one could run. See
+        what Nightshift found, then check how it paid our own test service on
+        Base Sepolia. No wallet needed.
       </p>
       <Replay />
       <section className="runNotes">
@@ -33,7 +34,7 @@ export default function RunPage() {
             Try the free investigation →
           </Link>
           <Link href="/#budget" className="out">
-            Compare two budgets →
+            Compare two jobs →
           </Link>
           <Link href="/verify" className="out">
             Check a different transfer →
