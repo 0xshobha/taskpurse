@@ -19,7 +19,25 @@ class Offline(Exception):
     pass
 
 
+class Throttled(Offline):
+    """No fresh retries until the service has capacity."""
+
+
 async def page(client: httpx.AsyncClient, seq: int, limit: int) -> list[Json]:
+    for delay in (2, 4, 0):
+        try:
+            return await fetch_page(client, seq, limit)
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code != 429:
+                raise
+            after = exc.response.headers.get("retry-after", "0")
+            if not delay or not after.isdecimal() or len(after) > 2 or int(after) > 6:
+                raise Throttled("Archive rate limited. Retry later.") from exc
+            await asyncio.sleep(max(delay, int(after)))
+    raise Throttled("No page available")
+
+
+async def fetch_page(client: httpx.AsyncClient, seq: int, limit: int) -> list[Json]:
     params = {"startLedger": seq, "pagination": {"limit": limit}, "xdrFormat": "json"}
     async with client.stream(
         "POST",
@@ -102,6 +120,8 @@ class Archive:
                     try:
                         result = await read(client, pool, start, end)
                         break
+                    except Throttled:
+                        raise
                     except Offline:
                         if attempt:
                             raise

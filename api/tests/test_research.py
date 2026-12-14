@@ -303,3 +303,30 @@ def test_actions_can_net_without_transfers():
     r = a.result("fixed", [header(1)])
     assert r.status == "reconciled" and "Cash moved both ways" not in r.finding
     assert r.movements[0].gross_in == r.movements[0].gross_out == "0.0000000"
+
+
+@pytest.mark.parametrize("after,attempts", [("3", 2), ("120", 1), ("unknown", 1)])
+async def test_throttled_page_retries_in_place_or_stops(monkeypatch, after, attempts):
+    from taskpurse import archive
+
+    calls = []
+    delays = []
+
+    async def pause(seconds):
+        delays.append(seconds)
+
+    monkeypatch.setattr(archive.asyncio, "sleep", pause)
+
+    def serve(request):
+        calls.append(json.loads(request.content)["params"]["startLedger"])
+        if len(calls) == 1:
+            return httpx.Response(429, headers={"Retry-After": after})
+        return httpx.Response(200, json={"result": {"ledgers": [{"sequence": 76}]}})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(serve)) as h:
+        if attempts == 1:
+            with pytest.raises(archive.Throttled):
+                await archive.Archive().get(h, "fixed", 76, 77)
+        else:
+            assert await archive.page(h, 76, 1) == [{"sequence": 76}]
+    assert calls == [76] * attempts and delays == ([3] if attempts == 2 else [])
