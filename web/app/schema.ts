@@ -372,6 +372,32 @@ export interface components {
             /** Follow */
             follow: number;
         };
+        /** Mandate */
+        Mandate: {
+            /** Contract */
+            contract: string;
+            /** Owner */
+            owner: string;
+            /** Agent */
+            agent: string;
+            /** Recipient */
+            recipient: string;
+            /** Deployment */
+            deployment: string;
+            /** Ledger */
+            ledger: number;
+            /** Wasm Sha256 */
+            wasm_sha256: string;
+            /**
+             * Expires
+             * Format: date-time
+             */
+            expires: string;
+            /** Cap */
+            cap: string;
+            /** Protected Floor */
+            protected_floor: string;
+        };
         /** Mint */
         Mint: {
             /** Minted */
@@ -561,7 +587,7 @@ export interface components {
              * Format: date-time
              */
             checked_at: string;
-            treasury: components["schemas"]["Treasury"];
+            treasury: components["schemas"]["Mandate"];
             /** Deposit */
             deposit: string;
             /** Dispatch */
@@ -588,8 +614,10 @@ export interface components {
             /** Finalized Block */
             finalized_block: number;
             mint: components["schemas"]["Mint"] | null;
-            /** Rpc Events Checked */
-            rpc_events_checked: boolean;
+            /** Event Commitment */
+            event_commitment: string;
+            /** Wasm Upload */
+            wasm_upload: string;
             /** Dispatch Fee Xlm */
             dispatch_fee_xlm: string;
             /** Settlement Hash */
@@ -674,24 +702,24 @@ export interface components {
             /** Wasm Sha256 */
             wasm_sha256: string;
             /**
+             * Expires
+             * Format: date-time
+             */
+            expires: string;
+            /** Cap */
+            cap: string;
+            /** Protected Floor */
+            protected_floor: string;
+            /**
              * Checked At
              * Format: date-time
              */
             checked_at: string;
             /**
-             * Expires
-             * Format: date-time
-             */
-            expires: string;
-            /**
              * Status
              * @enum {string}
              */
             status: "active" | "paused" | "expired" | "revoked";
-            /** Cap */
-            cap: string;
-            /** Protected Floor */
-            protected_floor: string;
             /** Spent */
             spent: string;
             /** Balance */

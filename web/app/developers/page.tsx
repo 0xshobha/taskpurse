@@ -117,6 +117,23 @@ export default function Developers() {
       <Link href="/#budget" className="out">
         Compare two jobs →
       </Link>
+      <h2>How can I verify a past payment?</h2>
+      <p>
+        The recorded run reads the signed code upload, deployment, deposit and
+        dispatch from Stellar Testnet history. It rebuilds the transaction
+        result hash from the six public contract events. That check works even
+        if the live contract state has since been archived. It still needs
+        Horizon, Circle and Base Sepolia to agree.
+      </p>
+      <code className="call">GET /api/v1/run</code>
+      <p>
+        A verified mint shows the buyer received the credit. A separate payment
+        needs a finalized USDC transfer with the authorization nonce for this
+        specific job. The research content can be checked independently.
+      </p>
+      <a href="/api/v1/run" className="out">
+        Inspect the recorded run ↗
+      </a>
       <h2>What’s deployed on Stellar?</h2>
       <p>
         The fixed-cap treasury runs on Stellar Testnet. Inspect its deployment,

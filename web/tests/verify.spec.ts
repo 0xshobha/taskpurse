@@ -73,7 +73,10 @@ test("verify the deployed fixed treasury without a wallet", async ({
   });
   await page.getByRole("button", { name: "Check treasury" }).click();
   const panel = page.locator(".treasury");
-  await expect(panel).toContainText("could not be verified");
+  await expect(panel).toContainText("Current contract state is unavailable");
+  await expect(
+    panel.getByRole("link", { name: "verify the recorded dispatch" }),
+  ).toHaveAttribute("href", "/run");
   await expect(panel.locator(".verified")).toHaveCount(0);
   await page.getByRole("button", { name: "Retry treasury check" }).click();
   await expect(panel).toContainText("Deployment and code matched", {

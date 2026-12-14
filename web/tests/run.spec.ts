@@ -32,6 +32,18 @@ for (const width of [1440, 320])
     await expect(
       page.getByRole("link", { name: "Agent dispatch" }),
     ).toHaveAttribute("href", /d4edaed00f7b72/);
+    const stellarProof = page.getByText("Verify the Stellar events");
+    await stellarProof.click();
+    await expect(page.locator(".run")).toContainText(
+      "0779017d698a629cb2d899c2c68c16c2250c2de478506d7654fcfdb94ecc7087",
+    );
+    await expect(
+      page.getByRole("link", { name: "Signed code upload" }),
+    ).toHaveAttribute("href", /20f607ced86/);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    await stellarProof.click();
     await expect(page.locator(".credit")).toContainText("71739963");
     await expect(page.locator(".credit")).toContainText("0.052273");
     await expect(page.locator(".credit")).toContainText("0.0058026 test XLM");

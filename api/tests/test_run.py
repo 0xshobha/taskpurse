@@ -1,4 +1,6 @@
+import json
 import os
+from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
@@ -18,6 +20,11 @@ async def test_signed_trial():
         assert data.mint.net_micro == 600000 and data.mint.fee_micro == 52273
     else:
         assert data.mint is None
+    assert (
+        data.event_commitment
+        == "0779017d698a629cb2d899c2c68c16c2250c2de478506d7654fcfdb94ecc7087"
+    )
+    assert data.treasury.wasm_sha256 == run.dep.SHA256
     assert data.dispatch_fee_xlm == "0.0058026"
     assert data.settlement_block == 71748280
     if data.finalized_block >= data.settlement_block:
@@ -35,6 +42,15 @@ async def test_signed_trial():
             .raise_for_status()
             .json()
         )
+    events = json.loads(
+        Path(run.__file__).with_name("dispatch-events.json").read_text()
+    )
+    for altered in [events[:-1], events[::-1]]:
+        with pytest.raises(Gap, match="do not match"):
+            run.committed_events(tx, altered)
+    events[1]["body"]["v0"]["data"]["i128"] = "6522731"
+    with pytest.raises(Gap, match="do not match"):
+        run.committed_events(tx, events)
     for id, signer in [
         (run.DEPOSIT, data.treasury.agent),
         (run.BURN, data.treasury.owner),

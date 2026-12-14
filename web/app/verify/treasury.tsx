@@ -28,7 +28,7 @@ export default function TreasuryCheck() {
     }
   }
   return (
-    <section className="checkBox treasury">
+    <section id="treasury" className="checkBox treasury">
       <h2>Inspect the TaskPurse treasury</h2>
       <p>
         Compare the deployed code with the fixed-limit build. Read the contract
@@ -52,8 +52,12 @@ export default function TreasuryCheck() {
       <div role="status" aria-busy={busy}>
         {error && (
           <p className="error">
-            The current deployment could not be verified. Retry when the network
-            and deployment history are available.
+            Current contract state is unavailable. The testnet can archive older
+            entries. Retry this check or{" "}
+            <a href="/run" className="jump">
+              verify the recorded dispatch
+            </a>{" "}
+            using Stellar transaction history.
           </p>
         )}
         {data && (

@@ -207,19 +207,32 @@ function Funding({ run: r }: { run: Trial }) {
         <Source href={stellar + r.dispatch}>Agent dispatch</Source>
         <strong>−{units(r.sent)}</strong>
       </div>
-      <div className="row">
-        <span>Messenger approval left</span>
-        <strong>{units(r.treasury.messenger_allowance)}</strong>
-      </div>
       <p className="note">
-        The competing Fixed V2 request exceeded the remaining allowance. The
-        spending limit and the reserve are separate rules.
+        The Fixed V2 request exceeded the remaining allowance. The figure above
+        is the balance immediately after dispatch.
       </p>
+      <details className="checksum">
+        <summary>
+          Verify the Stellar events <ChevronDown size={16} />
+        </summary>
+        <p>
+          All six events, including the remaining balance and job ID, match the
+          hash in Stellar’s transaction result. The owner’s signed code upload
+          also matches the deployed contract.
+        </p>
+        Event commitment
+        <code>{r.event_commitment}</code>
+        Wasm SHA-256
+        <code>{r.treasury.wasm_sha256}</code>
+        <Source href={stellar + r.wasm_upload}>Signed code upload</Source>
+      </details>
       <div className="sources">
         <Source href={stellar + r.treasury.deployment}>
           Treasury deployment
         </Source>
-        <Source href="/api/v1/treasury">Live balance</Source>
+        <a className="out" href="/verify#treasury">
+          Check current balance →
+        </a>
       </div>
     </section>
   );
@@ -260,12 +273,9 @@ function Credit({ run: r, refresh }: { run: Trial; refresh: () => void }) {
         <strong>{r.finalized_block}</strong>
       </div>
       <p className="note">
-        {r.rpc_events_checked
-          ? "Checked Stellar contract events and signed transactions."
-          : r.mint
-            ? "The RPC no longer retains these events. Checked signed Horizon transactions and the deployed code."
-            : "The finalized receipt check is still open."}{" "}
-        The Stellar dispatch also cost {units(r.dispatch_fee_xlm)} test XLM.
+        The agent also paid {units(r.dispatch_fee_xlm)} test XLM for the Stellar
+        dispatch. The USDC forwarding fee is already included in the debit
+        above.
       </p>
       <div className="sources">
         <button className="outline" onClick={refresh}>

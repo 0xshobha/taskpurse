@@ -1,13 +1,16 @@
 """Replay one published test run. Reads only public inputs, never the operator database."""
 
 import asyncio
+import hashlib
+import json
 from datetime import UTC, datetime
+from pathlib import Path
 from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
-from stellar_sdk import Address, InvokeHostFunction, Keypair, TransactionEnvelope, scval
+from stellar_sdk import Address, StrKey, scval, xdr
 
 from . import deployment as dep
 from . import receipts as proof
@@ -65,7 +68,7 @@ def check_sale(receipt: Json, mint: proof.Mint) -> Settlement:
 
 class Run(BaseModel):
     checked_at: datetime
-    treasury: dep.Treasury
+    treasury: dep.Mandate
     deposit: str
     dispatch: str
     job: UUID
@@ -78,7 +81,8 @@ class Run(BaseModel):
     mint_block: int | None
     finalized_block: int
     mint: proof.Mint | None
-    rpc_events_checked: bool
+    event_commitment: str
+    wasm_upload: str
     dispatch_fee_xlm: str
     settlement_hash: str
     settlement_block: int | None
@@ -88,18 +92,7 @@ class Run(BaseModel):
 def invocation(
     data: Json, expected: str, signer: str, target: str, method: str
 ) -> list[object]:
-    tx = TransactionEnvelope.from_xdr(data["envelope_xdr"], testnet.PASSPHRASE)
-    require(
-        data["successful"] is True
-        and tx.hash_hex() == expected == data["hash"]
-        and tx.transaction.source.account_id == signer,
-        "Transaction or signer mismatch",
-    )
-    (sig,) = tx.signatures
-    Keypair.from_public_key(signer).verify(tx.hash(), sig.signature)
-    (op,) = tx.transaction.operations
-    if not isinstance(op, InvokeHostFunction) or op.source:
-        raise ValueError("Unsupported operation")
+    op = dep.signed_operation(data, expected, signer)
     call = op.host_function.invoke_contract
     if call is None:
         raise ValueError("Missing invocation")
@@ -111,7 +104,7 @@ def invocation(
     return [scval.to_native(a) for a in call.args]
 
 
-def debit(t: dep.Treasury, deposit: Json, burn: Json) -> tuple[int, int, int]:
+def debit(t: dep.Mandate, deposit: Json, burn: Json) -> tuple[int, int, int]:
     owner, recipient, initial = invocation(
         deposit, DEPOSIT, t.owner, proof.ASSET, "transfer"
     )
@@ -133,23 +126,79 @@ def debit(t: dep.Treasury, deposit: Json, burn: Json) -> tuple[int, int, int]:
         0 <= cap < gross <= initial
         and not cap % 10
         and not gross % 10
-        and money(gross) == t.spent
+        and gross <= int(t.cap.replace(".", ""))
+        and datetime.fromisoformat(burn["created_at"]) < t.expires
         and initial - gross >= int(t.protected_floor.replace(".", "")),
         "The dispatch does not match the reserve or treasury",
     )
     return initial, gross, cap
 
 
+def committed_events(source: Json, events: list[Json]) -> tuple[str, Json]:
+    """Rebuild Stellar's success preimage. No raw transaction metadata is needed."""
+    result = xdr.TransactionResult.from_xdr(source["result_xdr"])
+    if (
+        result.result.code != xdr.TransactionResultCode.txSUCCESS
+        or not result.result.results
+    ):
+        raise ValueError("Missing successful Stellar result")
+    (operation,) = result.result.results
+    invoke = operation.tr.invoke_host_function_result if operation.tr else None
+    if not invoke or not invoke.success:
+        raise ValueError("No contract invocation result")
+    preimage = xdr.InvokeHostFunctionSuccessPreImage.from_json_dict(
+        {"return_value": "void", "events": events}
+    )
+    digest = hashlib.sha256(preimage.to_xdr_bytes()).digest()
+    require(
+        digest == invoke.success.hash
+        and source["hash"] == BURN
+        and source["successful"] is True,
+        "Dispatch events do not match the Stellar result",
+    )
+    verified = preimage.to_json_dict()["events"]
+    # XDR JSON uses a raw 32-byte hash. The RPC contract-event reader
+    # expects the same bytes encoded as a Stellar contract address.
+    for event in verified:
+        event["contract_id"] = StrKey.encode_contract(
+            bytes.fromhex(event["contract_id"])
+        )
+    return digest.hex(), {
+        "txHash": BURN,
+        "ledger": source["ledger"],
+        "status": "SUCCESS",
+        "resultMetaJson": {"v4": {"operations": [{"events": verified}]}},
+    }
+
+
+def dispatched(events: Json, initial: int, gross: int, cap: int) -> None:
+    rows = events["resultMetaJson"]["v4"]["operations"][0]["events"]
+    event = proof.contract_event(rows, dep.CONTRACT, "dispatched")
+    data = proof.fields(event)
+    require(
+        event["topics"][1] == {"bytes": job_key(JOB).hex()}
+        and data["gross"] == {"i128": str(gross)}
+        and data["remaining"] == {"i128": str(initial - gross)}
+        and data["max_fee"] == {"i128": str(cap)}
+        and data["version"] == {"u32": 1},
+        "Wrong dispatch event",
+    )
+
+
 async def replay(request: Request) -> Run:
     h: httpx.AsyncClient = request.app.state.http
-    t, deposit, source, iris, head, raw, sale = await asyncio.gather(
-        dep.current(request),
+    upload, creation, deposit, source, iris, head, raw, sale = await asyncio.gather(
+        h.get(proof.HORIZON + "/transactions/" + dep.UPLOAD),
+        h.get(proof.HORIZON + "/transactions/" + dep.DEPLOY),
         h.get(proof.HORIZON + "/transactions/" + DEPOSIT),
         h.get(proof.HORIZON + "/transactions/" + BURN),
         h.get(proof.IRIS, params={"transactionHash": BURN}),
         proof.rpc(h, proof.BASE, "eth_getBlockByNumber", ["finalized", False]),
         proof.rpc(h, proof.BASE, "eth_getTransactionReceipt", [MINT]),
         proof.rpc(h, proof.BASE, "eth_getTransactionReceipt", [SETTLEMENT]),
+    )
+    t = dep.historical(
+        upload.raise_for_status().json(), creation.raise_for_status().json()
     )
     initial, gross, cap = debit(
         t, deposit.raise_for_status().json(), source.raise_for_status().json()
@@ -159,7 +208,11 @@ async def replay(request: Request) -> Run:
     sale_block = int(sale["blockNumber"], 16) if sale else None
     mint = None
     settlement = None
-    full = False
+    commitment, events = committed_events(
+        source.json(),
+        json.loads(Path(__file__).with_name("dispatch-events.json").read_text()),
+    )
+    dispatched(events, initial, gross, cap)
     if block is not None and block <= finalized:
         (attested,) = iris.raise_for_status().json()["messages"]
         require(
@@ -168,7 +221,9 @@ async def replay(request: Request) -> Run:
             "Circle did not match the transaction",
         )
         receipt = await proof.base_receipt(h, MINT)
-        mint = proof.attested_mint(attested, receipt, dep.CONTRACT)
+        transfer = proof.reconcile(events, attested, receipt)
+        require(transfer.depositor == dep.CONTRACT, "Unexpected depositor")
+        mint = transfer
         require(
             mint.route == "forward"
             and mint.recipient == t.recipient
@@ -176,19 +231,6 @@ async def replay(request: Request) -> Run:
             and mint.max_fee_micro * 10 == cap,
             "Message does not match the signed dispatch",
         )
-        # The archive view works independently from the worker. Only the worker
-        # can use a saved burn event, and only for its own original intent.
-        try:
-            events = await proof.source(h, BURN)
-        except proof.Pending:
-            health = await proof.rpc(h, proof.STELLAR, "getHealth", {})
-            require(
-                health["oldestLedger"] > source.json()["ledger"],
-                "Stellar events not available yet",
-            )
-        else:
-            proof.reconcile(events, attested, receipt)
-            full = True
         if sale_block is not None and sale_block <= finalized:
             settlement = check_sale(await proof.base_receipt(h, SETTLEMENT), mint)
             require(settlement.block == sale_block, "Payment moved to another block")
@@ -207,7 +249,8 @@ async def replay(request: Request) -> Run:
         mint_block=block,
         finalized_block=finalized,
         mint=mint,
-        rpc_events_checked=full,
+        event_commitment=commitment,
+        wasm_upload=dep.UPLOAD,
         dispatch_fee_xlm=money(int(source.json()["fee_charged"])),
         settlement_hash=SETTLEMENT,
         settlement_block=sale_block,
