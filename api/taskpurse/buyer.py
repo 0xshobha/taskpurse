@@ -92,6 +92,10 @@ async def balance(
     return int(value, 16)
 
 
+def window_fits(b: Book, now: datetime) -> bool:
+    return now.timestamp() + WINDOW < b.policy.expires.timestamp()
+
+
 async def purchase(
     http: httpx.AsyncClient,
     tenant: str,
@@ -116,7 +120,7 @@ async def purchase(
 
     def intent(b: Book, now: datetime) -> None:
         require(
-            now.timestamp() + WINDOW < b.policy.expires.timestamp(),
+            window_fits(b, now),
             "Authorization exceeds the mandate",
         )
         b.begin_payment(refreshed, o.nonce(), now)

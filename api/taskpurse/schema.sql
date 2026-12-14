@@ -82,3 +82,5 @@ CREATE TABLE IF NOT EXISTS trial_intents(
  PRIMARY KEY(treasury,action),
  UNIQUE(run, action)
 );
+ALTER TABLE trial_intents ADD COLUMN IF NOT EXISTS outcome text NOT NULL
+ DEFAULT 'pending' CHECK(outcome IN ('pending','confirmed','failed'));

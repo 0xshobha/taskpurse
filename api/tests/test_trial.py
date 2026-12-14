@@ -101,6 +101,10 @@ async def test_wrong_step_network_or_oversize_fee_never_reaches_wallet(stack):
             await cold().submit(h, "trust", refuse)
         chain.get_network = net
         await cold().submit(h, "trust", approve)
+        assert cold().status()["next"] == "observe"
+        with pytest.raises(Gap, match="Observe"):
+            await cold().submit(h, "upload", refuse)
+        await cold().advance(h, "observe")
 
         def inflated(tx):
             tx.transaction.fee = trial.MAX_STROOPS
@@ -116,7 +120,10 @@ async def test_wrong_step_network_or_oversize_fee_never_reaches_wallet(stack):
             trial.Trial(cold().profile, cold().run, b"different").status()
 
 
-async def test_two_jobs_single_dispatch_then_recover_after_timeout(stack, monkeypatch):
+@pytest.mark.parametrize("late", [True, False])
+async def test_two_jobs_single_dispatch_then_recover_after_timeout(
+    stack, monkeypatch, late
+):
     cold, key, result, _, approve, sent = stack
     o = cold().orders[0]
     monkeypatch.setenv("TASKPURSE_SETTLEMENT", "base-sepolia")
@@ -177,6 +184,9 @@ async def test_two_jobs_single_dispatch_then_recover_after_timeout(stack, monkey
         app.state.http = h
         for action in trial.STEPS[:4]:
             await cold().submit(h, action, approve)
+            assert cold().status()["outcomes"][action] == "pending"
+            await cold().advance(h, "observe")
+            assert cold().status()["outcomes"][action] == "confirmed"
 
         def cancel(role, tx):
             assert role == "tp-agent"
@@ -197,7 +207,8 @@ async def test_two_jobs_single_dispatch_then_recover_after_timeout(stack, monkey
         assert len(set(sent)) == len(sent) == 5
         state = cold().status()
         assert state["next"] == "observe" and state["jobs"][1]["state"] == "declined"
-        assert state["remaining_stellar_units"] == 4500000
+        assert state["remaining_stellar_units"] is None
+        assert state["projected_remaining_stellar_units"] == 4500000
         tx, a, r = sample(cold().profile.treasury, o.payer, o.price, os.urandom(32))
         tx["txHash"] = sent[-1]
         r["transactionHash"] = "0x" + os.urandom(32).hex()
@@ -255,7 +266,18 @@ async def test_two_jobs_single_dispatch_then_recover_after_timeout(stack, monkey
                 (cold().purse(db),),
             )
         minted = True
+        if late:
+            monkeypatch.setattr(buyer, "WINDOW", 7200)
         await cold().advance(h, "observe")
+        if late:
+            credit = cold().status()
+            assert credit["next"] is None and credit["jobs"][0]["state"] == "held"
+            assert (
+                credit["jobs"][0]["minted_micro"] == 600000
+                and credit["jobs"][0]["paid_micro"] == 0
+            )
+            assert not facilitator and len(sent) == 5
+            return
         assert cold().status()["next"] == "purchase"
         await cold().advance(h, "purchase", lambda msg: sign(key, msg))
         with pytest.raises(Gap):
@@ -273,3 +295,25 @@ async def test_two_jobs_single_dispatch_then_recover_after_timeout(stack, monkey
         and final["remaining_stellar_units"] == 4500000
     )
     assert len(sent) == 5 and facilitator == ["verify", "settle"]
+
+
+async def test_failed_setup_is_terminal(stack, monkeypatch):
+    cold, _, _, _, approve, sent = stack
+
+    async def failed(http, tx):
+        assert tx == sent[0]
+        raise receipts.Failed("Transaction failed")
+
+    monkeypatch.setattr(receipts, "source", failed)
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda _: pytest.fail())
+    ) as client:
+        await cold().submit(client, "trust", approve)
+        await cold().advance(client, "observe")
+        assert (
+            cold().status()["outcomes"] == {"trust": "failed"}
+            and cold().status()["next"] is None
+        )
+        with pytest.raises(Gap):
+            await cold().submit(client, "upload", approve)
+    assert len(sent) == 1

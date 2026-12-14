@@ -17,7 +17,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 from stellar_sdk import StrKey
 
-from .ledger import Json, require
+from .ledger import Gap, Json, require
 from .pricing import BASE_USDC
 
 STELLAR = "https://soroban-testnet.stellar.org"
@@ -48,6 +48,10 @@ class Transfer(BaseModel):
     net_micro: int
     route: Literal["forward", "direct"]
     checked_at: datetime
+
+
+class Failed(Gap):
+    """Both public sources confirm a failed Stellar transaction."""
 
 
 class Pending(Exception):
@@ -318,15 +322,18 @@ async def source(http: httpx.AsyncClient, burn: str) -> Json:
         http.get(HORIZON + "/transactions/" + burn),
     )
     if tx["status"] == "NOT_FOUND" or horizon.status_code == 404:
-        raise Pending("Burn not found in current Stellar Testnet history")
+        raise Pending("Transaction not found in current Stellar Testnet history")
     horizon.raise_for_status()
     ref = horizon.json()
     require(
         tx["txHash"] == ref["hash"] == burn
         and tx["ledger"] == ref["ledger"]
-        and ref["successful"],
+        and type(ref["successful"]) is bool
+        and tx["status"] == ("SUCCESS" if ref["successful"] else "FAILED"),
         "Stellar sources disagree",
     )
+    if tx["status"] == "FAILED":
+        raise Failed("Transaction failed on Stellar")
     return dict(tx)
 
 

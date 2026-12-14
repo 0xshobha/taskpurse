@@ -90,11 +90,27 @@ class Trial:
     def status(self) -> Json:
         with store.connect() as db:
             ids, spent, p = self.history(db)
+            outcomes = {
+                str(action): str(outcome)
+                for action, outcome in db.execute(
+                    "SELECT action,outcome FROM trial_intents WHERE run=%s", (self.run,)
+                ).fetchall()
+            }
+            require(set(ids) == set(outcomes), "Status changed. Read again.")
+            next_step: str | None = STEPS[len(ids)] if len(ids) < len(STEPS) else None
+            if p.expires <= datetime.now(UTC) + timedelta(minutes=5):
+                next_step = None
+            if "pending" in outcomes.values():
+                next_step = "observe"
+            if "failed" in outcomes.values():
+                next_step = None
             result: Json = {
+                "outcomes": outcomes,
+                "expires": p.expires.isoformat() if ids else None,
                 "treasury": p.treasury,
                 "intent_hashes": ids,
                 "network_fee_ceiling_used_stroops": spent,
-                "next": STEPS[len(ids)] if len(ids) < len(STEPS) else None,
+                "next": next_step,
             }
             if "dispatch" not in ids:
                 return result
@@ -104,16 +120,23 @@ class Trial:
             require(
                 primary.burn == ids["dispatch"] and book.policy == p, "Unrelated trial"
             )
+            if primary.message:
+                outcomes["dispatch"] = "confirmed"
             result.update(
-                next={
+                next=None
+                if outcomes["dispatch"] == "failed"
+                else {
                     "burn_pending": "observe",
                     "mint_pending": "observe",
-                    "funded": "purchase",
+                    "funded": "purchase"
+                    if buyer.window_fits(book, datetime.now(UTC))
+                    else "observe",
                     "payment_pending": "observe",
                     "paid": "retrieve",
                 }.get(primary.stage),
                 policy=book.status,
-                remaining_stellar_units=book.free_source,
+                projected_remaining_stellar_units=book.free_source,
+                remaining_stellar_units=book.free_source if primary.message else None,
                 protected_stellar_units=p.floor_units,
                 jobs=[
                     {
@@ -123,6 +146,9 @@ class Trial:
                         "gross_stellar_units": j.source_units,
                         "mint": j.mint,
                         "fee_micro": j.fee_micro - j.surplus_micro if j.mint else None,
+                        "minted_micro": j.missing + j.surplus_micro if j.mint else None,
+                        "surplus_micro": j.surplus_micro if j.mint else None,
+                        "paid_micro": j.bid.price_micro if j.settlement else 0,
                         "settlement": j.settlement,
                         "digest": j.digest,
                     }
@@ -203,12 +229,9 @@ class Trial:
             len(ids) < len(STEPS) and action == STEPS[len(ids)],
             "Wrong step. Inspect existing hashes.",
         )
-        if ids:
-            last = ids[STEPS[len(ids) - 1]]
-            require(
-                (await receipts.source(http, last))["status"] == "SUCCESS",
-                "Previous transaction unresolved",
-            )
+        require(
+            self.status()["next"] == action, "Observe the previous transaction first"
+        )
         require(
             p.expires > datetime.now(UTC) + timedelta(minutes=5), "Mandate near expiry"
         )
@@ -285,17 +308,49 @@ class Trial:
         require(fee <= 60_000, "Forwarding too expensive")
         return fee
 
+    def outcome(self, tx: str, result: str) -> None:
+        with store.connect() as db:
+            db.execute(
+                """UPDATE trial_intents SET outcome=%s WHERE tx=%s AND run=%s AND outcome='pending'""",
+                (result, tx, self.run),
+            )
+
+    def hold_late_credit(self, purse: UUID) -> None:
+        def hold(b: Book, now: datetime) -> None:
+            j = b.selected(self.orders[0].job)
+            if j.stage == "funded" and j.mint and not buyer.window_fits(b, now):
+                j.stage = "held"
+                j.reason = (
+                    "Too little time to authorize a payment. Base credit retained."
+                )
+
+        with store.connect() as db:
+            store.update(db, self.tenant, purse, hold)
+
     async def advance(
         self, http: httpx.AsyncClient, action: str, sign: buyer.Sign | None = None
     ) -> None:
+        status = self.status()
         require(
-            action in ("purchase", "observe", "retrieve")
-            and self.status()["next"] == action,
+            action in ("purchase", "observe", "retrieve") and status["next"] == action,
             "No matching step. Check the saved trial.",
         )
+        ids = status["intent_hashes"]
+        if "dispatch" not in ids:
+            tx = ids[STEPS[len(ids) - 1]]
+            try:
+                await receipts.source(http, tx)
+            except receipts.Failed:
+                self.outcome(tx, "failed")
+            else:
+                self.outcome(tx, "confirmed")
+            return
         order = self.orders[0]
         with store.connect() as db:
             purse = self.purse(db)
+            if action == "observe" and status["jobs"][0]["state"] == "funded":
+                self.hold_late_credit(purse)
+                return
             if action == "purchase":
                 book = store.load(db, self.tenant, purse)
                 testnet.verify_state(
@@ -308,7 +363,15 @@ class Trial:
         if not lease:
             raise receipts.Pending("An existing worker still owns this step")
         if action == "observe" and lease[1] in ("burn_pending", "mint_pending"):
-            await worker.observe(http, self.tenant, purse, lease)
+            try:
+                await worker.observe(http, self.tenant, purse, lease)
+            except receipts.Failed:
+                self.outcome(ids["dispatch"], "failed")
+                return
+            if lease[1] == "burn_pending":
+                self.outcome(ids["dispatch"], "confirmed")
+            else:
+                self.hold_late_credit(purse)
         elif action == "observe" and lease[1] == "payment_pending":
             await buyer.reconcile(http, self.tenant, purse, lease, order)
         elif action == "purchase" and sign and lease[1] == "funded":
