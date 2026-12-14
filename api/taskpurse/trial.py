@@ -226,7 +226,7 @@ class Trial:
         address = p.agent if action == "dispatch" else self.profile.owner
         source = server.load_account(address)
         # The trial has one owner and one job. No DB transaction spans broadcast.
-        with store.connect() as db:
+        with store.connect() as db, db.transaction():
             purse = None
             if action == "dispatch":
                 purse, book = self.reserve(db, p, fee)

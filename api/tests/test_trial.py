@@ -177,6 +177,19 @@ async def test_two_jobs_single_dispatch_then_recover_after_timeout(stack, monkey
         app.state.http = h
         for action in trial.STEPS[:4]:
             await cold().submit(h, action, approve)
+
+        def cancel(role, tx):
+            assert role == "tp-agent"
+            raise ValueError("Signature canceled")
+
+        with pytest.raises(ValueError, match="Signature canceled"):
+            await cold().submit(h, "dispatch", cancel)
+        with (
+            store.connect() as db,
+            pytest.raises(LookupError, match="No dispatch intent"),
+        ):
+            cold().purse(db)
+        assert len(sent) == 4 and cold().status()["next"] == "dispatch"
         with pytest.raises(httpx.ReadTimeout):
             await cold().submit(h, "dispatch", approve)
         with pytest.raises(Gap, match="Wrong step"):
