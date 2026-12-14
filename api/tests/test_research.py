@@ -168,16 +168,28 @@ async def test_underfilled_nonterminal_page(break_page):
 
     def handle(req):
         if req.method == "GET":
-            n = int(req.url.path.split("/")[-1])
-            data = dict(
-                sequence=n,
-                hash=str(n),
-                prev_hash=str(n - 1),
-                closed_at="1970-01-01T00:00:00Z",
-                successful_transaction_count=0,
-                failed_transaction_count=0,
-                operation_count=0,
-            )
+            assert req.url.path == "/ledgers"
+            assert dict(req.url.params) == {
+                "cursor": str(10 << 32),
+                "limit": "3",
+                "order": "asc",
+            }
+            data = {
+                "_embedded": {
+                    "records": [
+                        dict(
+                            sequence=n,
+                            hash=str(n),
+                            prev_hash=str(n - 1),
+                            closed_at="1970-01-01T00:00:00Z",
+                            successful_transaction_count=0,
+                            failed_transaction_count=0,
+                            operation_count=0,
+                        )
+                        for n in range(11, 14)
+                    ]
+                }
+            }
         else:
             n = json.loads(req.content)["params"]["startLedger"]
             starts.append(n)
@@ -318,6 +330,9 @@ async def test_throttled_page_retries_in_place_or_stops(monkeypatch, after, atte
     monkeypatch.setattr(archive.asyncio, "sleep", pause)
 
     def serve(request):
+        if request.method == "GET":
+            assert request.url.path == "/ledgers/76"
+            return httpx.Response(200, json={"sequence": 76})
         calls.append(json.loads(request.content)["params"]["startLedger"])
         if len(calls) == 1:
             return httpx.Response(429, headers={"Retry-After": after})
@@ -330,3 +345,19 @@ async def test_throttled_page_retries_in_place_or_stops(monkeypatch, after, atte
         else:
             assert await archive.page(h, 76, 1) == [{"sequence": 76}]
     assert calls == [76] * attempts and delays == ([3] if attempts == 2 else [])
+
+
+@pytest.mark.parametrize(
+    "sequences", [[11, 12], [11, 11, 13], [10, 11, 12], [11, 13, 12], [11, 12, 13, 14]]
+)
+async def test_incomplete_horizon_batch_never_gives_an_answer(sequences):
+    from taskpurse.archive import horizon_headers
+
+    def handle(req):
+        return httpx.Response(
+            200, json={"_embedded": {"records": [{"sequence": n} for n in sequences]}}
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as h:
+        with pytest.raises(Gap, match="Horizon"):
+            await horizon_headers(h, 11, 14)

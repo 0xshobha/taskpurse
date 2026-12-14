@@ -57,6 +57,34 @@ async def fetch_page(client: httpx.AsyncClient, seq: int, limit: int) -> list[Js
     return docs
 
 
+async def horizon_headers(
+    client: httpx.AsyncClient, start: int, end: int
+) -> list[Json]:
+    # Horizon cursors are exclusive. Request one bounded page immediately
+    # after the preceding ledger and require every sequence in order.
+    if end == start + 1:
+        response = await client.get(f"{HORIZON}/ledgers/{start}")
+    else:
+        response = await client.get(
+            f"{HORIZON}/ledgers",
+            params={
+                "cursor": str((start - 1) << 32),
+                "limit": end - start,
+                "order": "asc",
+            },
+        )
+    if response.status_code == 404:
+        raise Gap("Ledger unavailable in Horizon")
+    response.raise_for_status()
+    data = response.json()
+    rows: list[Json] = [data] if end == start + 1 else data["_embedded"]["records"]
+    require(
+        [row["sequence"] for row in rows] == list(range(start, end)),
+        "Missing or out-of-order Horizon ledger",
+    )
+    return rows
+
+
 async def read(client: httpx.AsyncClient, pool: Pool, start: int, end: int) -> Result:
     require(
         1 <= start < end <= 4294967295 and end - start <= MAX_WINDOW,
@@ -67,15 +95,17 @@ async def read(client: httpx.AsyncClient, pool: Pool, start: int, end: int) -> R
     seq = start
     while seq < end:
         try:
-            docs = await page(client, seq, min(2, end - seq))
+            if seq == start:
+                horizon, docs = await asyncio.gather(
+                    horizon_headers(client, start, end),
+                    page(client, seq, min(2, end - seq)),
+                )
+            else:
+                docs = await page(client, seq, min(2, end - seq))
             for doc in docs:
                 require(doc["sequence"] == seq, "Nonconsecutive archive page")
-                response = await client.get(f"{HORIZON}/ledgers/{seq}")
-                if response.status_code == 404:
-                    raise Gap("Ledger unavailable in Horizon")
-                response.raise_for_status()
                 header = await asyncio.to_thread(
-                    accounting.ledger, doc, response.json(), POOLS[pool], seq
+                    accounting.ledger, doc, horizon[seq - start], POOLS[pool], seq
                 )
                 headers.append(header)
                 seq += 1
