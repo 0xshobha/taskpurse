@@ -37,3 +37,27 @@ CREATE TABLE IF NOT EXISTS redeemed(
  job uuid NOT NULL,
  UNIQUE(purse,job)
 );
+
+-- Only the opt-in seller writes here. One investigation has one settlement attempt.
+CREATE TABLE IF NOT EXISTS research_orders(
+ id uuid PRIMARY KEY,
+ payer text NOT NULL,
+ scope text NOT NULL,
+ seller text NOT NULL,
+ nonce text UNIQUE NOT NULL,
+ terms jsonb NOT NULL,
+ digest text NOT NULL,
+ report jsonb NOT NULL,
+ from_block bigint NOT NULL,
+ expires bigint NOT NULL,
+ tx text UNIQUE,
+ confirmed boolean NOT NULL DEFAULT false,
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ CHECK(NOT confirmed OR tx IS NOT NULL),
+ UNIQUE(payer,seller,scope)
+);
+CREATE TABLE IF NOT EXISTS lookup_challenges(
+ digest text PRIMARY KEY,
+ job uuid NOT NULL REFERENCES research_orders(id),
+ deadline timestamptz NOT NULL DEFAULT clock_timestamp()+interval '3 minutes'
+);
