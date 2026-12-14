@@ -114,3 +114,30 @@ test("recheck only the unavailable payment evidence", async ({ page }) => {
   expect(researchReads).toBe(1);
   expect(writes).toEqual([]);
 });
+
+test("keep the treasury in place while the answer loads on a phone", async ({
+  page,
+}) => {
+  test.setTimeout(130000);
+  await page.setViewportSize({ width: 390, height: 900 });
+  let release!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/v1/run/research", async (route) => {
+    await ready;
+    await route.continue();
+  });
+  await page.goto("/run");
+  const treasury = page.locator(".runSection").nth(1);
+  await expect(treasury).toContainText("0.447727 test USDC left");
+  await page.evaluate(() => document.fonts.ready);
+  const before = (await treasury.boundingBox())!;
+  release();
+  await expect(page.locator(".run")).toContainText(
+    "Matches the recovered report.",
+    { timeout: 99000 },
+  );
+  const after = (await treasury.boundingBox())!;
+  expect(Math.abs(after.y - before.y)).toBeLessThan(40);
+});

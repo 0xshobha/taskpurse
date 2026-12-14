@@ -1429,6 +1429,10 @@ footer a + a {
   .runGrid {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* Keep the treasury below the space the 32-ledger answer will occupy. */
+  .runSection:first-child:has(.busy > .spin) {
+    min-height: clamp(36rem, 54rem - 38vw, 47rem);
+  }
   .run .dek {
     font-size: 16px;
   }
