@@ -1,0 +1,57 @@
+# TaskPurse
+
+Give a research agent a spending limit. Let it show what it can learn for free before paying for more.
+
+Nightshift, the first agent, answers a specific question. When USDC leaves a Blend pool on Stellar, how much of the change can we explain from the ledger? In Fixed V2 ledger [65,934,719](https://stellar.expert/explorer/public/ledger/65934719), fifteen withdrawals came from a single position. Counting recipients would be a poor way to estimate the number of lenders who left.
+
+## Try it locally
+
+Use Linux or WSL, Bash 5, Docker Compose v2, Node 22, pnpm 10, uv with Python 3.13 and curl. Public data requires internet access. No wallet, API key or account is required.
+
+```sh
+./demo
+```
+
+The launcher installs locked packages, starts a private PostgreSQL instance, applies the schema, builds the site and starts both servers on loopback. Use Ctrl+C to stop the servers. Run `docker compose stop db` to stop PostgreSQL while keeping its volume. The local database trusts connections through the project’s private Unix socket. Keep the checkout private to your OS user.
+
+1. Open [Nightshift](http://127.0.0.1:3032/research). Switch questions, inspect a transaction or read up to eight consecutive ledgers. The end is exclusive. An unavailable source leaves the answer unresolved.
+2. [Compare two research jobs](http://127.0.0.1:3032/#budget). Set the available balances, change the priority and inspect the protected reserve. Estimates use a live Circle sandbox quote when forwarding is needed. Last preview uses this browser’s cookie.
+3. [Check a recent transfer](http://127.0.0.1:3032/verify) with a public Stellar Testnet CCTP burn hash for Base Sepolia. A match requires a finalized mint. The RPC must still retain the source transaction.
+4. Open the [developer guide](http://127.0.0.1:3032/developers) or the [OpenAPI document](http://127.0.0.1:3032/api/openapi.json).
+
+## What runs
+
+```mermaid
+flowchart LR
+    Browser --> Next[Next.js]
+    Next --> API[FastAPI]
+    API --> Research[Pool accounting]
+    Research --> Sources[Stellar archive and Horizon]
+    API --> Preview[Budget preview]
+    Preview --> Fees[Circle sandbox]
+    Preview --> DB[(PostgreSQL)]
+    API --> Verify[Transfer checker]
+    Verify --> Records[Stellar Testnet, Circle Iris, Base Sepolia]
+```
+
+The research engine is deterministic. It compares contract events with the pool’s USDC balance changes, preserves seven decimal places and flags unexplained movements. Accounting for pool cash does not establish the motive for a transfer. Public results can be cached in memory for 15 minutes.
+
+The browser cannot sign or send funds. Preview balances and task prices are user inputs. There is no spending worker for previews. The separate [Soroban treasury](treasury/src/lib.rs) enforces a fixed recipient, limits, a floor, expiration and revocation. Its local tests use a stand-in messenger. The transfer checker reads public transactions independently of that contract. This checkout makes no claim of a deployed treasury or a completed TaskPurse purchase.
+
+## Check the work
+
+Run from the project root. Database checks require the local database. Browser checks require the running site and public data providers.
+
+```sh
+(cd api && uv run ruff check . && uv run mypy taskpurse && uv run pytest -q)
+(cd api && TEST_POSTGRES=1 PUBLIC_READS=1 uv run pytest -q)
+(cd web && pnpm lint && pnpm check && pnpm exec playwright install chromium && pnpm test)
+(cd treasury && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked)
+(cd treasury && stellar contract build --locked)
+```
+
+Set `REFERENCE_BURN` to a retained 64-character Stellar Testnet burn hash to include the external transfer checks. Set `WEBGL=1` for the extra Chromium rendering check. The contract build uses Stellar CLI 30 and the Rust `wasm32v1-none` target. For a different host set `TASKPURSE_ORIGIN` and `TASKPURSE_API` before building the web app. The local launcher assumes the default loopback addresses.
+
+## Dependencies
+
+See [pnpm](web/pnpm-lock.yaml), [uv](api/uv.lock) and [Cargo](treasury/Cargo.lock) for exact versions. React, Next.js, Motion, Three.js, FastAPI, Pydantic and the Ethereum account libraries use MIT licenses. HTTPX and Uvicorn use BSD-3-Clause, Psycopg LGPL-3.0-only, and the Stellar and Soroban SDKs Apache-2.0. Archivo and IBM Plex Mono use OFL-1.1. Lucide uses ISC. GSAP has its own [standard license](https://gsap.com/standard-license/).
