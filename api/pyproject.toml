@@ -2,7 +2,13 @@
 name="taskpurse"
 version="0.1.0"
 requires-python=">=3.13,<3.14"
-dependencies = ["fastapi>=0.120,<1", "httpx>=0.28,<1", "uvicorn>=0.36,<1", "psycopg[binary,pool]>=3.2,<4", "pydantic>=2.11,<3"]
+dependencies = [
+    "fastapi>=0.120,<1",
+    "httpx>=0.28,<1",
+    "uvicorn>=0.36,<1",
+    "psycopg[binary,pool]>=3.2,<4",
+    "pydantic>=2.11,<3",
+]
 [dependency-groups]
 dev = ["ruff", "pytest", "pytest-asyncio", "mypy", "types-requests"]
 [tool.pytest.ini_options]

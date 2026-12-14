@@ -64,10 +64,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/previews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview
+         * @description Save a hypothetical budget. Prices come from you. Forwarding comes from Circle sandbox.
+         */
+        post: operations["preview_v1_previews_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/previews/latest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Last
+         * @description Retrieve this browser's last cost comparison, never an executable quote.
+         */
+        get: operations["last_v1_previews_latest_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Choice */
+        Choice: {
+            /** Scope */
+            scope: string;
+            /** Priority */
+            priority: number;
+            /**
+             * Route
+             * @enum {string}
+             */
+            route: "Base balance" | "Circle forwarding" | "Declined";
+            /** Reason */
+            reason: string;
+            /** Gross Stellar Units */
+            gross_stellar_units: number;
+            /** Base Micro */
+            base_micro: number;
+            /** Fee Micro */
+            fee_micro: number;
+        };
         /** Comparison */
         Comparison: {
             start: components["schemas"]["Observation"];
@@ -149,6 +209,28 @@ export interface components {
             /** Transactions */
             transactions: number;
         };
+        /** Inputs */
+        Inputs: {
+            /** Stellar Micro */
+            stellar_micro: number;
+            /** Floor Micro */
+            floor_micro: number;
+            /** Base Micro */
+            base_micro: number;
+            /** Price Micro */
+            price_micro: number;
+            /** Cap Micro */
+            cap_micro: number;
+            /**
+             * First
+             * @enum {string}
+             */
+            first: "fixed" | "yieldblox";
+            /** Max Fee Micro */
+            max_fee_micro: number;
+            /** Max Fee Bps */
+            max_fee_bps: number;
+        };
         /** Movement */
         Movement: {
             /** Tx */
@@ -185,6 +267,34 @@ export interface components {
             borrow_usd: number;
             /** Tvl Usd */
             tvl_usd: number;
+        };
+        /** Preview */
+        Preview: {
+            /**
+             * Preview Only
+             * @default true
+             * @constant
+             */
+            preview_only: true;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            inputs: components["schemas"]["Inputs"];
+            /** Forward Fee Micro */
+            forward_fee_micro: number | null;
+            /** Remaining Stellar Units */
+            remaining_stellar_units: number;
+            /** Remaining Base Micro */
+            remaining_base_micro: number;
+            /** Decisions */
+            decisions: components["schemas"]["Choice"][];
         };
         /** Result */
         Result: {
@@ -362,6 +472,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Comparison"];
+                };
+            };
+        };
+    };
+    preview_v1_previews_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Inputs"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    last_v1_previews_latest_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preview"];
                 };
             };
         };

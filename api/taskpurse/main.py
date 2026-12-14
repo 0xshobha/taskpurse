@@ -8,6 +8,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 
 from .archive import MAX_WINDOW, Archive, Offline
 from .ledger import Gap, Pool, Result
+from .preview import router as previews
 from .pricing import Comparison, Estimate, comparison, estimate
 
 
@@ -72,3 +73,6 @@ async def index(request: Request) -> Comparison:
         raise HTTPException(
             503, "The index could not be reconciled. Public ledger reads are separate."
         ) from exc
+
+
+app.include_router(previews)

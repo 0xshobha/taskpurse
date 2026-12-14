@@ -1,0 +1,265 @@
+"""One mandate, one balance snapshot and an append-only record of decisions.
+
+The book owns only the funds assigned at creation. Raw RPC balance changes
+cannot become spendable here. A matched receipt assigns a mint to one job.
+"""
+
+from datetime import datetime
+from typing import Annotated, Literal
+from uuid import UUID
+
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+
+Money = Annotated[int, Field(strict=True, ge=0, le=10**14)]
+Stage = Literal[
+    "queued",
+    "declined",
+    "reserved",
+    "burn_pending",
+    "mint_pending",
+    "funded",
+    "payment_pending",
+    "paid",
+    "delivered",
+    "canceled",
+]
+
+
+class Policy(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    treasury: str = Field(pattern="^([A-Z2-7]{56}|preview:[a-f0-9]{32})$")
+    agent: str = Field(min_length=1, max_length=100)
+    recipient: str = Field(pattern="^0x[0-9a-f]{40}$")
+    seller: str = Field(pattern="^0x[0-9a-f]{40}$")
+    stellar_units: Money
+    floor_units: Money
+    base_micro: Money
+    period_micro: Money
+    per_job_micro: Money
+    max_fee_micro: Money
+    max_fee_bps: int = Field(ge=0, le=10000, strict=True)
+    expires: AwareDatetime
+
+    @model_validator(mode="after")
+    def check_bounds(self) -> "Policy":
+        if (
+            self.floor_units > self.stellar_units
+            or not 0 < self.per_job_micro <= self.period_micro
+        ):
+            raise ValueError("Invalid budget bounds")
+        if (
+            self.seller == self.recipient
+            or int(self.recipient, 16) == 0
+            or int(self.seller, 16) == 0
+        ):
+            raise ValueError("Distinct funded recipient and seller required")
+        return self
+
+
+class Bid(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    job: UUID
+    scope: str = Field(min_length=1, max_length=128)
+    seller: str = Field(pattern="^0x[0-9a-f]{40}$")
+    priority: int = Field(ge=0, le=100, strict=True)
+    expires: AwareDatetime
+    price_micro: Money
+    fee_micro: Money
+    route: Literal["forward", "direct"]
+    gas_reserved: bool = False
+
+
+class Job(BaseModel):
+    bid: Bid
+    stage: Stage = "queued"
+    version: int = 1
+    reason: str = ""
+    source_units: int = 0
+    base_held: int = 0
+    fee_micro: int = 0
+    burn: str | None = None
+    message: str | None = None
+    mint: str | None = None
+    payment_nonce: str | None = None
+    settlement: str | None = None
+    digest: str | None = None
+
+    @property
+    def cost(self) -> int:
+        return self.bid.price_micro + self.fee_micro
+
+    @property
+    def missing(self) -> int:
+        return self.bid.price_micro - self.base_held
+
+
+class Book(BaseModel):
+    policy: Policy
+    status: Literal["active", "paused", "revoked"] = "active"
+    version: int = 1
+    jobs: list[Job]
+
+    @model_validator(mode="after")
+    def unique(self) -> "Book":
+        if len({x.bid.job for x in self.jobs}) != len(self.jobs) or len(
+            {x.bid.scope for x in self.jobs}
+        ) != len(self.jobs):
+            raise ValueError("Reuse the existing order for this scope")
+        return self
+
+    def selected(self, job: UUID) -> Job:
+        for j in self.jobs:
+            if job == j.bid.job:
+                return j
+        raise ValueError("Unknown job")
+
+    @property
+    def allocated(self) -> list[Job]:
+        return [
+            j for j in self.jobs if j.stage not in ("queued", "declined", "canceled")
+        ]
+
+    @property
+    def free_source(self) -> int:
+        return self.policy.stellar_units - sum(j.source_units for j in self.allocated)
+
+    @property
+    def free_base(self) -> int:
+        return self.policy.base_micro - sum(j.base_held for j in self.allocated)
+
+    @property
+    def remaining(self) -> int:
+        return self.policy.period_micro - sum(j.cost for j in self.allocated)
+
+    def allocate(self, now: datetime) -> None:
+        p = self.policy
+        for j in sorted(
+            self.jobs, key=lambda x: (-x.bid.priority, x.bid.expires, x.bid.job)
+        ):
+            if j.stage != "queued":
+                continue
+            bid = j.bid
+            existing = min(bid.price_micro, self.free_base)
+            missing = bid.price_micro - existing
+            fee = bid.fee_micro if missing else 0
+            gross = (missing + fee) * 10
+            price = bid.price_micro + fee
+            reason = ""
+            if self.status != "active" or self.version != j.version:
+                reason = "Policy changed"
+            elif now >= min(p.expires, bid.expires):
+                reason = "Expired"
+            elif p.seller != bid.seller:
+                reason = "Seller outside policy"
+            elif not bid.price_micro:
+                reason = "Use the free result"
+            elif (
+                fee > p.max_fee_micro
+                or fee * 10000 > bid.price_micro * p.max_fee_bps
+                or fee * 10000 > missing * p.max_fee_bps
+            ):
+                reason = "Fee limit"
+            elif price > p.per_job_micro:
+                reason = "Job limit"
+            elif price > self.remaining:
+                reason = "Period limit"
+            elif missing and bid.route == "direct" and not bid.gas_reserved:
+                reason = "Direct relay needs a separate gas budget"
+            elif self.free_source - gross < p.floor_units:
+                reason = "Protected reserve"
+            if reason:
+                j.stage = "declined"
+                j.reason = reason
+                continue
+            j.source_units = gross
+            j.base_held = existing
+            j.fee_micro = fee
+            j.stage = "reserved" if gross else "funded"
+
+    def control(self, action: Literal["pause", "resume", "revoke"]) -> None:
+        if self.status == "revoked":
+            raise ValueError("Revocation is permanent")
+        target = {"pause": "paused", "resume": "active", "revoke": "revoked"}[action]
+        if self.status == target:
+            return
+        if action == "revoke":
+            self.status = "revoked"
+        elif action == "pause":
+            self.status = "paused"
+        else:
+            self.status = "active"
+        self.version += 1
+        for j in self.jobs:
+            if j.stage in ("queued", "reserved") or (
+                j.stage == "funded" and j.source_units == 0
+            ):
+                j.stage = "canceled"
+                j.reason = "Policy changed before dispatch"
+            elif j.stage in (
+                "burn_pending",
+                "mint_pending",
+                "funded",
+                "payment_pending",
+            ):
+                j.reason = "Reconcile committed funds only"
+
+    def check_terms(self, j: Job, bid: Bid, now: datetime) -> None:
+        if (
+            self.status != "active"
+            or j.version != self.version
+            or now >= min(bid.expires, self.policy.expires)
+        ):
+            raise ValueError("Policy inactive or quote expired")
+        if j.bid.model_copy(update={"expires": bid.expires}) != bid:
+            raise ValueError("Quote changed")
+
+    def begin_burn(self, bid: Bid, tx: str, now: datetime) -> None:
+        j = self.selected(bid.job)
+        if j.stage != "reserved" or not tx or j.burn:
+            raise ValueError("Burn unavailable")
+        self.check_terms(j, bid, now)
+        j.stage = "burn_pending"
+        j.burn = tx
+
+    def burned(self, job: UUID, tx: str, message: str) -> None:
+        j = self.selected(job)
+        if j.stage != "burn_pending" or j.burn != tx or not message:
+            raise ValueError("Unexpected burn")
+        j.stage = "mint_pending"
+        j.message = message
+
+    def minted(self, job: UUID, message: str, tx: str, amount: int) -> None:
+        j = self.selected(job)
+        if (
+            j.stage != "mint_pending"
+            or j.message != message
+            or not tx
+            or amount != j.missing
+        ):
+            raise ValueError("Mint does not cover this job")
+        j.stage = "funded"
+        j.mint = tx
+
+    def begin_payment(self, bid: Bid, nonce: str, now: datetime) -> None:
+        j = self.selected(bid.job)
+        if j.stage != "funded" or not nonce or j.payment_nonce:
+            raise ValueError("Payment unavailable")
+        self.check_terms(j, bid, now)
+        j.stage = "payment_pending"
+        j.payment_nonce = nonce
+
+    def settled(self, job: UUID, nonce: str, receipt: str) -> None:
+        j = self.selected(job)
+        if j.stage != "payment_pending" or nonce != j.payment_nonce or not receipt:
+            raise ValueError("Unexpected settlement")
+        j.stage = "paid"
+        j.settlement = receipt
+        j.reason = "Payment confirmed, answer missing"
+
+    def delivered(self, job: UUID, digest: str) -> None:
+        j = self.selected(job)
+        if j.stage != "paid" or len(digest) != 64:
+            raise ValueError("Delivery does not match a paid order")
+        j.stage = "delivered"
+        j.digest = digest
+        j.reason = ""

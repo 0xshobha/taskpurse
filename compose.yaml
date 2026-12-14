@@ -1,0 +1,19 @@
+name: taskpurse
+services:
+  db:
+    image: postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+    network_mode: none
+    environment:
+      POSTGRES_USER: taskpurse
+      POSTGRES_DB: taskpurse
+    entrypoint: ["/bin/sh", "-ec", "export POSTGRES_PASSWORD=$$(head -c32 /dev/urandom | base64) && exec docker-entrypoint.sh postgres -c listen_addresses=''"]
+    volumes:
+      - budget-data:/var/lib/postgresql/data
+      - ./.local/pg:/var/run/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "taskpurse"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+volumes:
+  budget-data:
