@@ -33,6 +33,7 @@ class Policy(BaseModel):
     recipient: str = Field(pattern="^0x[0-9a-f]{40}$")
     seller: str = Field(pattern="^0x[0-9a-f]{40}$")
     stellar_units: Money
+    source_allowance_units: Money | None = None
     floor_units: Money
     base_micro: Money
     period_micro: Money
@@ -45,6 +46,10 @@ class Policy(BaseModel):
     def check_bounds(self) -> "Policy":
         if (
             self.floor_units > self.stellar_units
+            or (
+                self.source_allowance_units is not None
+                and self.source_allowance_units < self.per_job_micro * 10
+            )
             or not self.max_fee_micro < self.per_job_micro <= self.period_micro
         ):
             raise ValueError("Invalid budget bounds")
@@ -168,6 +173,8 @@ class Book(BaseModel):
                 if j.stage == "declined" and j.reason in (
                     "Protected reserve",
                     "Period limit",
+                    "Treasury allowance",
+                    "Insufficient Stellar balance",
                 ):
                     j.stage, j.reason = "queued", ""
         for j in sorted(
@@ -202,6 +209,14 @@ class Book(BaseModel):
                 reason = "Period limit"
             elif missing and bid.route == "direct" and not bid.gas_reserved:
                 reason = "Direct relay needs a separate gas budget"
+            elif (
+                p.source_allowance_units is not None
+                and p.stellar_units - self.free_source + gross
+                > p.source_allowance_units
+            ):
+                reason = "Treasury allowance"
+            elif self.free_source < gross:
+                reason = "Insufficient Stellar balance"
             elif self.free_source - gross < p.floor_units:
                 reason = "Protected reserve"
             if reason:

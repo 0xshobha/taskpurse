@@ -95,7 +95,7 @@ mod fixed {
     fn setup() -> (Env, Address, Mandate) {
         let (env, m) = fixture();
         let id = env.register(Treasury, (m.clone(),));
-        token::StellarAssetClient::new(&env, &m.asset).mint(&id, &1007);
+        token::StellarAssetClient::new(&env, &m.asset).mint(&id, &1207);
         (env, id, m)
     }
 
@@ -120,6 +120,8 @@ mod fixed {
             c.try_dispatch(&one, &1, &600, &20, &true),
             Err(Ok(Error::Duplicate.into()))
         );
+        // Cash (607) and remaining allowance (800) cover 500. Only the floor prevents it.
+        assert_eq!(c.state().mandate.allowance - c.state().spent, 800);
         assert_eq!(
             c.try_dispatch(&two, &1, &500, &0, &false),
             Err(Ok(Error::Reserve.into()))
@@ -127,7 +129,7 @@ mod fixed {
         assert_eq!(c.state().spent, 600);
         assert!(!c.used(&two));
         let asset = token::Client::new(&env, &m.asset);
-        assert_eq!(asset.balance(&id), 407);
+        assert_eq!(asset.balance(&id), 607);
         assert_eq!(asset.allowance(&id, &m.messenger), 0);
     }
 
@@ -185,7 +187,7 @@ mod fixed {
         assert_eq!(c.state().version, 4);
         assert_eq!(c.try_pause(&false), Err(Ok(Error::Stopped.into())));
         c.reclaim();
-        assert_eq!(token::Client::new(&env, &m.asset).balance(&m.owner), 1007);
+        assert_eq!(token::Client::new(&env, &m.asset).balance(&m.owner), 1207);
     }
 
     #[test]

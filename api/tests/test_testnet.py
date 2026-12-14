@@ -65,7 +65,7 @@ def test_matching_constructor_and_dispatch_terms():
     ]
     assert (
         b.free_source == 4477210
-        and b.selected(orders[1].job).reason == "Protected reserve"
+        and b.selected(orders[1].job).reason == "Treasury allowance"
     )
     for actor, fee, minimum in [
         (p.owner, 52279, 0),

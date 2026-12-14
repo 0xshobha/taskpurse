@@ -62,6 +62,20 @@ test("display an uncapped shortfall before fees", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 900 });
   await page.goto("/");
   await page.getByLabel("Price per job").fill("1.8");
-  await expect(page.getByText("1.1 USDC short")).toBeVisible();
+  await expect(page.getByText("0.8 USDC short")).toBeVisible();
   await expect(page.getByText("Preview only · No funds move")).toBeVisible();
+});
+
+test("the reserve alone changes whether two jobs fit", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Protected reserve", { exact: true }).last().fill("0");
+  await page.getByRole("button", { name: "Compare jobs" }).click();
+  await expect(page.locator(".job")).toHaveCount(2);
+  await expect(page.locator(".job").last()).toContainText("Circle forwarding");
+  await page
+    .getByLabel("Protected reserve", { exact: true })
+    .last()
+    .fill("0.4");
+  await page.getByRole("button", { name: "Compare jobs" }).click();
+  await expect(page.locator(".job").last()).toContainText("Protected reserve");
 });

@@ -14,7 +14,7 @@ import { micro, priceInput } from "./amounts";
 type Preview = components["schemas"]["Preview"];
 type Inputs = components["schemas"]["Inputs"];
 const defaults = {
-  stellar_micro: "1",
+  stellar_micro: "1.3",
   base_micro: "0.1",
   price_micro: "0.6",
   cap_micro: "0.8",

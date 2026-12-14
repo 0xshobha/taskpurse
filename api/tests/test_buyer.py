@@ -119,7 +119,7 @@ async def test_recover_without_buyer_acknowledgment(monkeypatch):
         b = await buyer.reconcile(offline, tenant, id, lease, o)
         assert b.selected(o.job).stage == "paid"
         assert b.selected(bids[0].job).stage == "declined"
-        assert b.free_source == 4500007 and b.free_base == 0
+        assert b.free_source == 7500007 and b.free_base == 0
         with store.connect() as db:
             lease = store.claim(db, tenant, id)
         with pytest.raises(Gap):

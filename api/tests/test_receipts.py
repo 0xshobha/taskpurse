@@ -249,7 +249,7 @@ def test_restart_uses_only_saved_events():
                                 "version": {"u32": 1},
                                 "gross": {"i128": "5500000"},
                                 "max_fee": {"i128": "500000"},
-                                "remaining": {"i128": "4500007"},
+                                "remaining": {"i128": "7500007"},
                             }.items()
                         ]
                     },

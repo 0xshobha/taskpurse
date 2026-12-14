@@ -20,7 +20,7 @@ def scenario():
         agent="nightshift",
         recipient="0x" + secrets.token_hex(20),
         seller=seller,
-        stellar_units=10000007,
+        stellar_units=13000007,
         floor_units=4000000,
         base_micro=100000,
         period_micro=2000000,
@@ -55,10 +55,13 @@ def test_floor_independent_of_arrival():
     p, bids = scenario()
     for bid in bids:
         assert book_for(p, [bid]).jobs[0].stage == "reserved"
+    # Both charges fit raw cash and allowance. Only the 0.4 reserve blocks the second.
+    without_floor = book_for(p.model_copy(update={"floor_units": 0}), bids)
+    assert len(without_floor.allocated) == 2 and without_floor.free_source == 1000007
     for order in [bids, list(reversed(bids))]:
         b = book_for(p, order)
         assert [x.bid.scope for x in b.allocated] == ["two"]
-        assert b.free_source == 4500007 and b.free_base == 0 and b.remaining == 1350000
+        assert b.free_source == 7500007 and b.free_base == 0 and b.remaining == 1350000
         assert b.selected(bids[0].job).reason == "Protected reserve"
         assert b.selected(bids[1].job).source_units == 5500000
         b.control("pause")
@@ -108,7 +111,7 @@ def test_revoke_during_transfer_keeps_claim_and_stops_payment():
         b.begin_payment(high, "nonce", now)
     with pytest.raises(ValueError):
         b.control("resume")
-    assert b.free_source == 4500007
+    assert b.free_source == 7500007
     assert b.free_base == 0
 
 
@@ -164,7 +167,7 @@ def test_crash_and_concurrent_claims():
     # Crash after a remote credit but before its matching proof was recorded.
     with store.connect() as db:
         b = store.allocate(db, name, id)
-        assert b.free_base == 0 and b.free_source == 4500007
+        assert b.free_base == 0 and b.free_source == 7500007
         assert b.selected(bids[0].job).stage == "declined"
         mint = str(uuid4())
         nonce = str(uuid4())
@@ -286,7 +289,7 @@ def test_expired_hold_reranks_only_unsent_jobs():
     b.allocate(now + timedelta(seconds=21))
     assert b.selected(high.job).stage == "canceled"
     assert b.selected(low.job).stage == "reserved"
-    assert b.free_source == 4500007 and b.free_base == 0
+    assert b.free_source == 7500007 and b.free_base == 0
     b = book_for(p, [high, low])
     b.begin_burn(high, "tx", now)
     b.allocate(now + timedelta(seconds=21))
@@ -303,7 +306,7 @@ def test_renewed_offer_after_smaller_fee_and_surplus():
     b.burned(j.bid.job, "tx", "message")
     b.minted(j.bid.job, "message", "mint", 500001, "n")
     assert j.surplus_micro == 1 and j.cost == 649999
-    assert b.free_base == 0 and b.free_source == 4500007
+    assert b.free_base == 0 and b.free_source == 7500007
     renew = j.bid.model_copy(
         update={"fee_micro": 0, "expires": now + timedelta(seconds=30)}
     )
@@ -348,7 +351,7 @@ def test_pause_restart_and_delayed_mint_is_held():
         with pytest.raises(ValueError, match="Stale"):
             store.consume(db, tenant, key, lease, settle)
         b = store.update(db, tenant, key, lambda b, t: b.control("resume"))
-        assert b.selected(high.job).stage == "held" and b.free_source == 4500007
+        assert b.selected(high.job).stage == "held" and b.free_source == 7500007
         assert store.claim(db, tenant, key) is None
         assert (
             db.execute(

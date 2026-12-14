@@ -95,6 +95,11 @@ def update(
         if (
             book.policy != before.policy
             or book.free_source < book.policy.floor_units
+            or (
+                book.policy.source_allowance_units is not None
+                and book.policy.stellar_units - book.free_source
+                > book.policy.source_allowance_units
+            )
             or book.free_base < 0
             or book.remaining < 0
         ):

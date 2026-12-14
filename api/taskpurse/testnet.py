@@ -91,6 +91,7 @@ class Profile(BaseModel):
             recipient=self.buyer,
             seller=self.seller,
             stellar_units=11_000_000,
+            source_allowance_units=6_600_000,
             floor_units=4_000_000,
             base_micro=base,
             period_micro=1_320_000,
@@ -117,6 +118,7 @@ class Profile(BaseModel):
 
 def mandate(profile: Profile, p: Policy) -> xdr.SCVal:
     require(p == profile.policy(p.expires, p.base_micro), "Unexpected trial terms")
+    assert p.source_allowance_units is not None
     return scval.to_struct(
         {
             "owner": scval.to_address(profile.owner),
@@ -126,7 +128,7 @@ def mandate(profile: Profile, p: Policy) -> xdr.SCVal:
             "recipient": scval.to_bytes(proof.word(p.recipient)),
             "floor": scval.to_int128(p.floor_units),
             "per_job": scval.to_int128(p.per_job_micro * 10),
-            "allowance": scval.to_int128((p.per_job_micro) * 10),
+            "allowance": scval.to_int128(p.source_allowance_units),
             "fee_cap": scval.to_int128(p.max_fee_micro * 10),
             "fee_bps": scval.to_uint32(p.max_fee_bps),
             "expires": scval.to_uint64(int(p.expires.timestamp())),
@@ -311,6 +313,7 @@ async def preflight(
         "base_micro": base,
         "remaining_stellar_units": book.free_source,
         "floor_units": p.floor_units,
+        "treasury_allowance_units": p.source_allowance_units,
         "jobs": [
             {
                 "scope": x.bid.scope,
