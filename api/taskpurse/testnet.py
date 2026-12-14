@@ -215,12 +215,12 @@ def dispatch(
 
 
 def read_value(
-    profile: Profile, contract: str, name: str, args: list[xdr.SCVal]
+    agent: str, contract: str, name: str, args: list[xdr.SCVal]
 ) -> xdr.SCVal:
     server = SorobanServer(proof.STELLAR)
     require(server.get_network().passphrase == PASSPHRASE, "Wrong Stellar network")
     read = (
-        builder(Account(profile.agent, 0))
+        builder(Account(agent, 0))
         .append_invoke_contract_function_op(contract, name, args)
         .set_timeout(120)
         .build()
@@ -234,7 +234,7 @@ def read_value(
 def minimum_fee(profile: Profile, gross: int) -> int:
     return scval.from_int128(
         read_value(
-            profile,
+            profile.agent,
             proof.MESSENGER,
             "get_min_fee_amount",
             [scval.to_address(proof.ASSET), scval.to_int128(gross)],
@@ -243,7 +243,7 @@ def minimum_fee(profile: Profile, gross: int) -> int:
 
 
 def verify_state(profile: Profile, p: Policy, *, spent: int, funded: bool) -> None:
-    state = scval.from_struct(read_value(profile, profile.treasury, "state", []))
+    state = scval.from_struct(read_value(profile.agent, profile.treasury, "state", []))
     require(
         state["mandate"].to_xdr_bytes() == mandate(profile, p).to_xdr_bytes()
         and scval.from_int128(state["spent"]) == spent
@@ -253,10 +253,12 @@ def verify_state(profile: Profile, p: Policy, *, spent: int, funded: bool) -> No
         "On-chain mandate or spending changed",
     )
     owner = scval.to_address(profile.treasury)
-    balance = scval.from_int128(read_value(profile, proof.ASSET, "balance", [owner]))
+    balance = scval.from_int128(
+        read_value(profile.agent, proof.ASSET, "balance", [owner])
+    )
     allowance = scval.from_int128(
         read_value(
-            profile,
+            profile.agent,
             proof.ASSET,
             "allowance",
             [owner, scval.to_address(proof.MESSENGER)],

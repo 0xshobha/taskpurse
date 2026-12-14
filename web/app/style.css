@@ -67,14 +67,15 @@ button:hover {
 }
 .skip {
   position: fixed;
-  top: -120px;
+  top: 8px;
   left: 10px;
   z-index: 10;
   padding: 12px;
   background: #fff;
 }
-.skip:focus {
-  top: 8px;
+.skip:not(:focus) {
+  clip-path: inset(50%);
+  pointer-events: none;
 }
 .wrap {
   width: min(91%, 1392px);
@@ -1274,4 +1275,20 @@ footer a + a {
 .follow .sources {
   margin: 10px 0 0;
   gap: 16px;
+}
+
+.treasury h2 {
+  margin-top: 0;
+}
+.treasury p {
+  margin: 14px 0;
+  color: var(--muted);
+}
+.treasury h3 {
+  font-size: 22px;
+  margin: 16px 0;
+  letter-spacing: -0.02em;
+}
+.treasury .eyebrow {
+  flex-wrap: wrap;
 }

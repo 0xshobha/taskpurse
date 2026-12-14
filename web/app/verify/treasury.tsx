@@ -1,0 +1,122 @@
+"use client";
+
+import { useState } from "react";
+import { ArrowRight, CheckCircle2 } from "lucide-react";
+import type { components } from "../schema";
+import { units } from "../amounts";
+
+type Treasury = components["schemas"]["Treasury"];
+const utc = (v: string) =>
+  new Date(v).toISOString().slice(0, 19).replace("T", " ") + " UTC";
+
+export default function TreasuryCheck() {
+  const [data, set] = useState<Treasury>();
+  const [busy, wait] = useState(false);
+  const [error, fail] = useState(false);
+  async function verify() {
+    wait(true);
+    fail(false);
+    set(undefined);
+    try {
+      const response = await fetch("/api/v1/treasury", { cache: "no-store" });
+      if (!response.ok) throw Error();
+      set(await response.json());
+    } catch {
+      fail(true);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <section className="checkBox treasury">
+      <h2>Inspect the TaskPurse treasury</h2>
+      <p>
+        Compare the deployed code with the fixed-limit build. Read the contract
+        and its USDC balance directly from Stellar Testnet.
+      </p>
+      <button
+        type="button"
+        className="outline"
+        disabled={busy}
+        onClick={verify}
+      >
+        {busy
+          ? "Checking the deployment…"
+          : data
+            ? "Refresh treasury"
+            : error
+              ? "Retry treasury check"
+              : "Check treasury"}{" "}
+        <ArrowRight size={17} />
+      </button>
+      <div role="status" aria-busy={busy}>
+        {error && (
+          <p className="error">
+            The current deployment could not be verified. Retry when the network
+            and deployment history are available.
+          </p>
+        )}
+        {data && (
+          <div className="verified">
+            <div className="eyebrow">
+              <CheckCircle2 size={18} />
+              Deployment and code matched
+            </div>
+            <h3>Mandate · {data.status}</h3>
+            <div className="row">
+              <span>Treasury balance</span>
+              <strong>{units(data.balance)} test USDC</strong>
+            </div>
+            <div className="row">
+              <span>Minimum to keep after a transfer</span>
+              <strong>{units(data.protected_floor)} test USDC</strong>
+            </div>
+            <div className="row">
+              <span>Sent from Stellar</span>
+              <strong>
+                {units(data.spent)} of {units(data.cap)} test USDC
+              </strong>
+            </div>
+            <div className="row">
+              <span>Unspent messenger approval</span>
+              <strong>{units(data.messenger_allowance)} test USDC</strong>
+            </div>
+            <p className="note">
+              Checked {utc(data.checked_at)} · Mandate ends {utc(data.expires)}.
+              These are separate public reads. A spending limit does not
+              establish funding or payment.
+            </p>
+            <div className="sources">
+              <a
+                className="out"
+                target="_blank"
+                rel="noreferrer"
+                href={
+                  "https://horizon-testnet.stellar.org/transactions/" +
+                  data.deployment
+                }
+              >
+                Deployment ledger {data.ledger} ↗
+              </a>
+              <a
+                className="out"
+                href="/api/v1/treasury"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Read JSON ↗
+              </a>
+            </div>
+            <details>
+              <summary>Contract and code hash</summary>
+              <p>Stellar Testnet contract</p>
+              <code>{data.contract}</code>
+              <p>Wasm SHA-256</p>
+              <code>{data.wasm_sha256}</code>
+            </details>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

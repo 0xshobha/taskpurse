@@ -96,6 +96,15 @@ export default function Developers() {
       <Link href="/#budget" className="out">
         Compare two jobs →
       </Link>
+      <h2>What’s deployed on Stellar?</h2>
+      <p>
+        The fixed-cap treasury runs on Stellar Testnet. Inspect its deployment,
+        Wasm hash, expiration, balance and allowance. The API reads each value
+        afresh and returns HTTP 503 if it cannot verify the deployment.
+      </p>
+      <a className="out" href="/api/v1/treasury">
+        Read the treasury JSON ↗
+      </a>
       <h2>How do I check a delayed transfer?</h2>
       <p>
         Use the original burn hash on Stellar Testnet. The checker matches the

@@ -144,6 +144,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/treasury": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Current
+         * @description Check the recorded deployment, current Wasm, mandate, USDC balance and messenger allowance.
+         */
+        get: operations["current_v1_treasury_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -494,6 +514,42 @@ export interface components {
              */
             checked_at: string;
         };
+        /** Treasury */
+        Treasury: {
+            /** Contract */
+            contract: string;
+            /** Deployment */
+            deployment: string;
+            /** Ledger */
+            ledger: number;
+            /** Wasm Sha256 */
+            wasm_sha256: string;
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /**
+             * Expires
+             * Format: date-time
+             */
+            expires: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "paused" | "expired" | "revoked";
+            /** Cap */
+            cap: string;
+            /** Protected Floor */
+            protected_floor: string;
+            /** Spent */
+            spent: string;
+            /** Balance */
+            balance: string;
+            /** Messenger Allowance */
+            messenger_allowance: string;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -714,6 +770,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    current_v1_treasury_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Treasury"];
                 };
             };
         };

@@ -108,7 +108,7 @@ def test_readback_fails_closed_on_pause_allowance_or_wrong_cash(monkeypatch):
     values = {"balance": 4500000, "allowance": 0}
 
     def get(address, contract, name, args):
-        assert address == pr
+        assert address == pr.agent
         if name == "state":
             assert not args and contract == pr.treasury
             return scval.to_struct(state)

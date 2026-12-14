@@ -58,3 +58,36 @@ test("verify a public transfer in a narrow viewport", async ({ page }) => {
   await hash.fill("");
   await expect(status).toHaveCount(0);
 });
+
+test("verify the deployed fixed treasury without a wallet", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 980 });
+  await page.goto("/verify");
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("link", { name: "Skip to content" }),
+  ).toBeFocused();
+  await page.route("**/api/v1/treasury", (route) => route.abort(), {
+    times: 1,
+  });
+  await page.getByRole("button", { name: "Check treasury" }).click();
+  const panel = page.locator(".treasury");
+  await expect(panel).toContainText("could not be verified");
+  await expect(panel.locator(".verified")).toHaveCount(0);
+  await page.getByRole("button", { name: "Retry treasury check" }).click();
+  await expect(panel).toContainText("Deployment and code matched", {
+    timeout: 35000,
+  });
+  await expect(panel).toContainText("0.4 test USDC");
+  await expect(panel).toContainText("of 0.66 test USDC");
+  await panel.getByText("Contract and code hash").click();
+  await expect(panel.locator("code").first()).toContainText("CBJTRQ6F");
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+  if (process.env.EVIDENCE)
+    await panel.screenshot({
+      path: process.env.EVIDENCE + "/treasury-320.png",
+    });
+});

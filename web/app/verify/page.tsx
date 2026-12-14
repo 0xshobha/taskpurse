@@ -1,5 +1,6 @@
 import { canonical } from "../site";
 import Checker from "./checker";
+import TreasuryCheck from "./treasury";
 export const metadata = {
   title: "Verify a Stellar Testnet transfer",
   description:
@@ -20,6 +21,7 @@ export default function Verify() {
         needed.
       </p>
       <Checker />
+      <TreasuryCheck />
       <h2>What counts as a match?</h2>
       <p>
         The Stellar debit and the CCTP deposit must agree. The destination needs

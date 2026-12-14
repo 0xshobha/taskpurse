@@ -7,6 +7,7 @@ import httpx
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 
 from .archive import MAX_WINDOW, Archive, Offline
+from .deployment import router as deployment
 from .follow import router as follow
 from .ledger import Gap, Pool, Result
 from .preview import router as previews
@@ -92,3 +93,4 @@ async def index(request: Request) -> Comparison:
 app.include_router(previews)
 app.include_router(receipts)
 app.include_router(follow)
+app.include_router(deployment)
