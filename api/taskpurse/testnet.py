@@ -39,8 +39,7 @@ WASM = (
     Path(__file__).resolve().parents[2]
     / "treasury"
     / "target"
-    / "wasm32v1-none"
-    / "release"
+    / "fixed"
     / "taskpurse.wasm"
 )
 

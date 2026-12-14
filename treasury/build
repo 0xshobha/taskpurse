@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+stellar contract build --locked --out-dir target/fixed
+stellar contract build --locked --features hybrid --out-dir target/hybrid
+cargo test --locked
+cargo test --locked --features hybrid -- --include-ignored

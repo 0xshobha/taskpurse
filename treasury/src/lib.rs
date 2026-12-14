@@ -1,4 +1,6 @@
 #![no_std]
+#[cfg(feature = "hybrid")]
+mod hybrid;
 mod messenger;
 
 use messenger::Messenger;
@@ -82,39 +84,47 @@ fn save(env: &Env, s: &State) {
     env.storage().instance().set(&Key::Policy, s);
 }
 
+#[cfg(not(feature = "hybrid"))]
 #[contractimpl]
 impl Treasury {
     pub fn __constructor(env: Env, mandate: Mandate) {
-        mandate.owner.require_auth();
-        require_network(&env, &mandate);
-        let recipient = mandate.recipient.to_array();
-        ensure(
-            &env,
-            mandate.owner != mandate.agent
-                && mandate.asset != mandate.messenger
-                && recipient[..12] == [0u8; 12]
-                && recipient[12..] != [0u8; 20]
-                && mandate.floor >= 0
-                && mandate.per_job > 0
-                && mandate.allowance >= mandate.per_job
-                && mandate.fee_cap >= 0
-                && mandate.fee_cap < mandate.per_job
-                && mandate.fee_bps <= 10000
-                && mandate.expires > env.ledger().timestamp(),
-            Error::InvalidPolicy,
-        );
-        save(
-            &env,
-            &State {
-                mandate,
-                spent: 0,
-                paused: false,
-                revoked: false,
-                version: 1,
-            },
-        );
+        initialize(env, mandate);
     }
+}
 
+fn initialize(env: Env, mandate: Mandate) {
+    mandate.owner.require_auth();
+    require_network(&env, &mandate);
+    let recipient = mandate.recipient.to_array();
+    ensure(
+        &env,
+        mandate.owner != mandate.agent
+            && mandate.asset != mandate.messenger
+            && recipient[..12] == [0u8; 12]
+            && recipient[12..] != [0u8; 20]
+            && mandate.floor >= 0
+            && mandate.per_job > 0
+            && mandate.allowance >= mandate.per_job
+            && mandate.fee_cap >= 0
+            && mandate.fee_cap < mandate.per_job
+            && mandate.fee_bps <= 10000
+            && mandate.expires > env.ledger().timestamp(),
+        Error::InvalidPolicy,
+    );
+    save(
+        &env,
+        &State {
+            mandate,
+            spent: 0,
+            paused: false,
+            revoked: false,
+            version: 1,
+        },
+    );
+}
+
+#[contractimpl]
+impl Treasury {
     pub fn state(env: Env) -> State {
         env.storage().instance().get(&Key::Policy).unwrap()
     }
@@ -186,6 +196,12 @@ impl Treasury {
         ensure(
             &env,
             gross <= m.per_job && gross <= m.allowance - state.spent,
+            Error::Limit,
+        );
+        #[cfg(feature = "hybrid")]
+        ensure(
+            &env,
+            gross <= Self::ceiling(env.clone()) - state.spent,
             Error::Limit,
         );
         let net = gross - max_fee;

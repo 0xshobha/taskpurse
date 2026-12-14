@@ -38,6 +38,15 @@ The research engine is deterministic. It compares contract events with the poolâ
 
 The browser cannot sign or send funds. Preview balances and task prices are user inputs. There is no spending worker for previews. The separate [Soroban treasury](treasury/src/lib.rs) enforces a fixed recipient, limits, a floor, expiration and revocation. Its local tests use a stand-in messenger. The transfer checker reads public transactions independently of that contract. This checkout makes no claim of a deployed treasury or a completed TaskPurse purchase.
 
+## Treasury controls
+
+Run `./treasury/build` with Stellar CLI 30 on your PATH. It builds the two optimized artifacts in separate directories, then runs the native and compiled contract tests.
+
+- **Fixed** uses the original allowance. The unsigned trial targets this variant.
+- **Hybrid** starts at zero. To raise the spending ceiling, a client must provide both a user-verified WebAuthn P-256 assertion and an independent ML-DSA-65 signature. The contract checks the same challenge for both. It binds the Stellar network, contract, policy version, old and new ceilings, and deadline. The original allowance remains an absolute cap.
+
+The [hybrid checks](treasury/src/hybrid.rs) protect raises only. The original owner can still stop the agent and reclaim funds to the owner address. The factors are fixed at deployment. This version accepts a 37-byte authenticator response without extensions and requires a same-origin assertion. The tests use software signatures. A hardware passkey and a live hybrid deployment have not been verified. See [Stellarâ€™s quantum readiness guide](https://developers.stellar.org/docs/build/quantum-readiness).
+
 ## Check the work
 
 Run from the project root. Database checks require the local database. Browser checks require the running site and public data providers.
@@ -47,7 +56,7 @@ Run from the project root. Database checks require the local database. Browser c
 (cd api && TEST_POSTGRES=1 PUBLIC_READS=1 uv run pytest -q)
 (cd web && pnpm lint && pnpm check && pnpm exec playwright install chromium && pnpm test)
 (cd treasury && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked)
-(cd treasury && stellar contract build --locked)
+./treasury/build
 ```
 
 Set `REFERENCE_BURN` to a retained 64-character Stellar Testnet burn hash to include the external transfer checks. Set `WEBGL=1` for the extra Chromium rendering check. The contract build uses Stellar CLI 30 and the Rust `wasm32v1-none` target. For a different host set `TASKPURSE_ORIGIN` and `TASKPURSE_API` before building the web app. The local launcher assumes the default loopback addresses.
