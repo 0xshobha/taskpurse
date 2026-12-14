@@ -16,7 +16,7 @@ from . import deployment as dep
 from . import receipts as proof
 from . import testnet
 from .commerce import Order
-from .follow import FollowUp, distribution, investigate
+from .follow import FollowUp, Timeline, distribution, investigate
 from .ledger import Json, money, require
 from .worker import job_key
 
@@ -28,6 +28,8 @@ SETTLEMENT = "0x17e2f00da6d9deb2f6191640a840d7774f676511722a962d58670473f7c91d49
 SELLER = "0x92e7cf1a964b896115feae258659349906de9a12"
 JOB = UUID("d475a6db-8a1a-5fca-84c0-15360932ef7e")
 QUESTION = testnet.questions()[0]
+# Local delivery evidence. Neither chain attests to the contents of the report.
+DELIVERED_CONTENT = "0d85fb80661a6676e63d9f0a3a6f238d2bcd77629d64cf5cf2e4e8623a2243dc"
 router = APIRouter(prefix="/v1/run")
 
 
@@ -260,7 +262,7 @@ async def replay(request: Request) -> Run:
 
 @router.get("")
 async def public_run(request: Request) -> Run:
-    """Replay the signed funding operations, job binding, code identity mint and Base payment."""
+    """Replay the signed funding operations, job binding, code identity, mint and Base payment."""
     try:
         async with asyncio.timeout(42):
             return await replay(request)
@@ -272,6 +274,19 @@ async def public_run(request: Request) -> Run:
 
 class Reconstruction(FollowUp):
     content_sha256: str
+    recorded_content_sha256: str
+    matches_delivery: bool
+
+    @classmethod
+    def compare(cls, report: Timeline) -> "Reconstruction":
+        digest = report.content_digest()
+        return cls(
+            **report.model_dump(),
+            distribution=distribution(report),
+            content_sha256=digest,
+            recorded_content_sha256=DELIVERED_CONTENT,
+            matches_delivery=digest == DELIVERED_CONTENT,
+        )
 
 
 @router.get("/research")
@@ -282,11 +297,7 @@ async def public_research(request: Request) -> Reconstruction:
             report = await investigate(
                 request.app.state.archive, request.app.state.http, QUESTION
             )
-            return Reconstruction(
-                **report.model_dump(),
-                distribution=distribution(report),
-                content_sha256=report.content_digest(),
-            )
+            return Reconstruction.compare(report)
     except Exception as exc:
         raise HTTPException(
             503,

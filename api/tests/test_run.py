@@ -16,10 +16,8 @@ async def test_signed_trial():
         data = await run.replay(SimpleNamespace(app=main.app))
     assert data.initial == "1.1000000" and data.after_dispatch == "0.4477270"
     assert data.mint_block == 71739963 and data.sent == "0.6522730"
-    if data.finalized_block >= data.mint_block:
-        assert data.mint.net_micro == 600000 and data.mint.fee_micro == 52273
-    else:
-        assert data.mint is None
+    assert data.finalized_block >= 71748280
+    assert data.mint.net_micro == 600000 and data.mint.fee_micro == 52273
     assert (
         data.event_commitment
         == "0779017d698a629cb2d899c2c68c16c2250c2de478506d7654fcfdb94ecc7087"
@@ -27,15 +25,12 @@ async def test_signed_trial():
     assert data.treasury.wasm_sha256 == run.dep.SHA256
     assert data.dispatch_fee_xlm == "0.0058026"
     assert data.settlement_block == 71748280
-    if data.finalized_block >= data.settlement_block:
-        assert (
-            data.settlement.nonce
-            == "0xba639f128abbfc4b8ea202365b1630ea7399f8020d1bb9490743d5ac586937f9"
-        )
-        assert data.settlement.buyer == data.mint.recipient
-        assert data.settlement.amount_micro == 600000
-    else:
-        assert data.settlement is None
+    assert (
+        data.settlement.nonce
+        == "0xba639f128abbfc4b8ea202365b1630ea7399f8020d1bb9490743d5ac586937f9"
+    )
+    assert data.settlement.buyer == data.mint.recipient
+    assert data.settlement.amount_micro == 600000
     async with httpx.AsyncClient(timeout=15) as http:
         tx = (
             (await http.get(run.proof.HORIZON + "/transactions/" + run.BURN))
@@ -97,3 +92,19 @@ def test_replay_only_links_the_right_order():
             run.check_sale(receipt(order.model_copy(update=change)), m)
     with pytest.raises(Gap):
         run.check_sale({**receipt(order), "blockNumber": "0x1"}, m)
+
+
+def test_delivery_comparison_exposes_a_changed_result(monkeypatch):
+    from test_follow import mini
+
+    from taskpurse.follow import join
+
+    question, pages = mini(24)
+    report = join(question, pages)
+    expected = report.content_digest()
+    monkeypatch.setattr(run, "DELIVERED_CONTENT", expected)
+    assert run.Reconstruction.compare(report).matches_delivery
+    report.pages[-1].headers[-1].hash = "9" * 64
+    check = run.Reconstruction.compare(report)
+    assert not check.matches_delivery
+    assert check.content_sha256 != check.recorded_content_sha256 == expected

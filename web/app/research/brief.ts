@@ -46,6 +46,11 @@ export function brief(data: Models["FollowUp"] | Models["Reconstruction"]) {
       ? [
           "",
           "Timeline content_sha256 = " + data.content_sha256,
+          data.matches_delivery
+            ? "The public timeline matches the saved report’s content hash."
+            : "Mismatch. The saved report’s content hash was " +
+              data.recorded_content_sha256 +
+              ".",
           "",
           "The hash covers the timeline with local read times omitted. This public brief is independent of the seller’s order and payment records.",
         ]

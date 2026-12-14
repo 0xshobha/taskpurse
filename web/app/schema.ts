@@ -173,7 +173,7 @@ export interface paths {
         };
         /**
          * Public Run
-         * @description Replay the signed funding operations, job binding, code identity mint and Base payment.
+         * @description Replay the signed funding operations, job binding, code identity, mint and Base payment.
          */
         get: operations["public_run_v1_run_get"];
         put?: never;
@@ -506,6 +506,10 @@ export interface components {
             distribution: components["schemas"]["Distribution"];
             /** Content Sha256 */
             content_sha256: string;
+            /** Recorded Content Sha256 */
+            recorded_content_sha256: string;
+            /** Matches Delivery */
+            matches_delivery: boolean;
         };
         /** Repeat */
         Repeat: {

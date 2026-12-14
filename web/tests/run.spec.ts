@@ -65,21 +65,20 @@ for (const width of [1440, 320])
     await expect(
       page.getByRole("link", { name: "Payment block" }),
     ).toHaveAttribute("href", /0x17e2f00da6d9/);
-    if (await page.getByText("Check the order").count()) {
-      await page.getByText("Check the order").click();
-      await expect(page.locator(".sale")).toContainText(
-        "0xba639f128abbfc4b8ea202365b1630ea7399f8020d1bb9490743d5ac586937f9",
-      );
-      await expect(page.locator(".sale")).toContainText("0.6 test USDC paid");
-      expect(
-        await page.evaluate(() => document.documentElement.scrollWidth),
-      ).toBeLessThanOrEqual(width);
-      await page.getByText("Check the order").click();
-    } else {
-      await expect(page.locator(".sale")).toContainText(
-        "Payment awaiting finality",
-      );
-    }
+    await expect(page.locator(".run")).toContainText(
+      "Matches the recovered report.",
+    );
+    await expect(page.locator(".sale")).toContainText("payments disabled");
+    expect(text).toContain("matches the saved report");
+    await page.getByText("Check the order").click();
+    await expect(page.locator(".sale")).toContainText(
+      "0xba639f128abbfc4b8ea202365b1630ea7399f8020d1bb9490743d5ac586937f9",
+    );
+    await expect(page.locator(".sale")).toContainText("0.6 test USDC paid");
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    await page.getByText("Check the order").click();
     await expect(
       page.getByRole("link", { name: "Ledger 65943651" }),
     ).toHaveAttribute("href", /ba4547d02/);
@@ -93,3 +92,25 @@ for (const width of [1440, 320])
         fullPage: true,
       });
   });
+
+test("recheck only the unavailable payment evidence", async ({ page }) => {
+  test.setTimeout(155000);
+  await page.setViewportSize({ width: 320, height: 860 });
+  let researchReads = 0;
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/v1/run/research")) researchReads++;
+    if (request.method() !== "GET") writes.push(request.method());
+  });
+  await page.route("**/api/v1/run", (route) => route.abort(), { times: 1 });
+  await page.goto("/run");
+  await expect(page.getByText(/couldn’t verify the full record/)).toBeVisible();
+  await expect(page.locator(".sale")).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "Save public research brief" }),
+  ).toBeVisible({ timeout: 99000 });
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.locator(".sale")).toContainText("71748280");
+  expect(researchReads).toBe(1);
+  expect(writes).toEqual([]);
+});

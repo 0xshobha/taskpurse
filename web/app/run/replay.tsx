@@ -145,20 +145,34 @@ function Answer() {
               <strong>{units(m.amount)} USDC</strong>
             </div>
           ))}
-          <p className="note">
-            Nightshift checked public records. A shared position can serve many
-            people.
-          </p>
+          {r.matches_delivery ? (
+            <p className="note">
+              <strong>Matches the recovered report.</strong> This public read
+              covers the same 32 ledgers. A position can serve many people.
+            </p>
+          ) : (
+            <p role="alert">
+              The public records differ from the recovered report. Compare both
+              hashes before using this result.
+            </p>
+          )}
           <details className="checksum">
             <summary>
               Reproduce this result <ChevronDown size={16} />
             </summary>
             <p>
-              Compare this SHA-256 with a separate agent’s reconstruction. It
-              covers every ledger and movement. Only local read times are
-              omitted.
+              Compare this SHA-256 with an independent MCP read of YieldBlox
+              starting at {r.question.start}. Use{" "}
+              {r.question.end - r.question.start} baseline ledgers and follow{" "}
+              {r.question.follow} more. The hash excludes local read times.
             </p>
             <code>{r.content_sha256}</code>
+            {!r.matches_delivery && (
+              <>
+                Recorded content SHA-256
+                <code>{r.recorded_content_sha256}</code>
+              </>
+            )}
             <a className="out" href="/developers#agent">
               Run the MCP tools →
             </a>
@@ -309,7 +323,7 @@ function Purchase({ run: r, refresh }: { run: Trial; refresh: () => void }) {
       <p>
         {sale
           ? "The buyer paid our own research service with the credit from step 3. The authorization matches this job, seller and price."
-          : "The seller keeps the report on hold until Base finalizes the original payment. A retry only checks the receipt."}
+          : "This read could not verify a finalized payment yet. A retry only checks the public records."}
       </p>
       <div className="row">
         <Source href={base + r.settlement_hash}>Payment block</Source>
@@ -352,8 +366,16 @@ function Purchase({ run: r, refresh }: { run: Trial; refresh: () => void }) {
         </>
       )}
       <p className="note">
-        Both accounts belong to the test operator. The chain records a payment.
-        Retrieving and checking the report are separate steps.
+        {sale ? (
+          <>
+            <strong>Recovered without a second charge.</strong> We restarted the
+            seller with payments disabled. A fresh buyer process authenticated
+            and retrieved the original order. We verified delivery locally. The
+            chain verifies the payment.
+          </>
+        ) : (
+          "Both accounts belong to the test operator. Payment and delivery are checked separately."
+        )}
       </p>
       <div className="sources">
         <Source href={base + r.settlement_hash}>View on BaseScan</Source>

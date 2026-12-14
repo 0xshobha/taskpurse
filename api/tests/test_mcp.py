@@ -57,4 +57,7 @@ async def test_agent_follows_yieldblox_with_no_web_server_or_payment():
         assert report["first_repeat_ledger"] == 65943651
         assert report["followup_only"]["same_position"] == "1.0804561"
         assert "/ba4547d02" in report["first_repeat_evidence"]
-        assert len(report["content_sha256"]) == 64
+        assert (
+            report["content_sha256"]
+            == "0d85fb80661a6676e63d9f0a3a6f238d2bcd77629d64cf5cf2e4e8623a2243dc"
+        )

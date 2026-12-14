@@ -134,6 +134,14 @@ export default function Developers() {
       <a href="/api/v1/run" className="out">
         Inspect the recorded run ↗
       </a>
+      <code className="call">GET /api/v1/run/research</code>
+      <p>
+        Compare <b>content_sha256</b> with <b>recorded_content_sha256</b> from
+        the locally recovered order. The API returns <b>matches_delivery</b> for
+        the comparison. The digest covers the question, position, matches and
+        pages, excluding each page’s local read time. Neither chain attests to
+        delivery.
+      </p>
       <h2>What’s deployed on Stellar?</h2>
       <p>
         The fixed-cap treasury runs on Stellar Testnet. Inspect its deployment,
