@@ -65,7 +65,8 @@ def test_isolated_cli_signature(monkeypatch):
         )
 
 
-def test_local_evm_signature_purpose(monkeypatch):
+@pytest.mark.parametrize("raw", [True, False])
+def test_local_evm_signature_purpose(monkeypatch, raw):
     order, key, _, _ = quote(monkeypatch)
     assert commerce.CHAIN == 31337
     p = profile().model_copy(update={"buyer": order.payer})
@@ -73,9 +74,9 @@ def test_local_evm_signature_purpose(monkeypatch):
     with local_directory() as directory:
         home = Path(directory)
         path = home / "buyer.key"
-        with path.open("x") as f:
+        with path.open("xb") as f:
             os.fchmod(f.fileno(), 0o600)
-            f.write(key.key.hex())
+            f.write(bytes(key.key) if raw else key.key.hex().encode())
         message = commerce.recovery_message(order, "b" * 64)
         with pytest.raises(Gap):
             operator.buyer_sign(home, run, "purchase", message)

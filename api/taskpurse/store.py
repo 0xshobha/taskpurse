@@ -128,9 +128,17 @@ def update(
                 "payment_pending": j.payment_nonce,
                 "paid": j.settlement,
             }.get(j.stage)
+            # A single explicitly resumed, never transmitted order keeps the original
+            # mint and nonce. Preserve both attempts in the append-only history.
+            resumed = j.local_abort is not None and j.stage in (
+                "funded",
+                "payment_pending",
+                "held",
+            )
+            kind = "resumed_" + j.stage if resumed else j.stage
             db.execute(
                 "INSERT INTO purse_events(purse,job,kind,reference) VALUES (%s,%s,%s,%s)",
-                (purse, j.bid.job, j.stage, reference),
+                (purse, j.bid.job, kind, reference),
             )
             db.execute(
                 "UPDATE outbox SET done=true WHERE purse=%s AND job=%s AND stage=%s",
@@ -144,6 +152,15 @@ def update(
                 "payment_pending",
                 "paid",
             ):
+                if resumed:
+                    reopened = db.execute(
+                        """UPDATE outbox SET lease=NULL,until=NULL,done=false
+                        WHERE purse=%s AND job=%s AND stage=%s AND done RETURNING job""",
+                        (purse, j.bid.job, j.stage),
+                    ).fetchone()
+                    if not reopened:
+                        raise ValueError("Missing completed stage for unsent order")
+                    continue
                 db.execute(
                     "INSERT INTO outbox(purse,job,stage) VALUES (%s,%s,%s)",
                     (purse, j.bid.job, j.stage),

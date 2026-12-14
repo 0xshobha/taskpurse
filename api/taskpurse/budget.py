@@ -82,6 +82,13 @@ class BurnRecord(BaseModel):
     events_json: str = Field(max_length=24000)
 
 
+class UnsentIntent(BaseModel):
+    nonce: str
+    from_block: int
+    valid_after: int
+    valid_before: int
+
+
 class Job(BaseModel):
     bid: Bid
     stage: Stage = "queued"
@@ -96,6 +103,7 @@ class Job(BaseModel):
     bridge_nonce: str | None = None
     mint: str | None = None
     surplus_micro: Money = 0
+    local_abort: UnsentIntent | None = None
     payment_nonce: str | None = None
     payment_start_block: int | None = None
     payment_valid_after: int | None = None
@@ -312,7 +320,12 @@ class Book(BaseModel):
 
     def begin_payment(self, bid: Bid, nonce: str, now: datetime) -> None:
         j = self.selected(bid.job)
-        if j.stage != "funded" or not nonce or j.payment_nonce:
+        if (
+            j.stage != "funded"
+            or not nonce
+            or j.payment_nonce
+            or (j.local_abort and nonce != j.local_abort.nonce)
+        ):
             raise ValueError("Payment unavailable")
         self.check_terms(j, bid, now)
         j.stage = "payment_pending"
@@ -325,6 +338,37 @@ class Book(BaseModel):
         # Local Base funds can be released. A completed bridge remains accounted for.
         j.stage = "held" if j.mint else "canceled"
         j.reason = "Authorization expired unused" if expired else "Payment was not sent"
+
+    def resume_unsent(self, job: UUID, nonce: str, now: datetime) -> None:
+        """Only the local, pre-send signing path can mark a payment unsent."""
+        j = self.selected(job)
+        if (
+            j.stage != "held"
+            or j.reason != "Payment was not sent"
+            or j.local_abort
+            or not j.mint
+            or not j.bridge_nonce
+            or j.payment_nonce != nonce
+            or not nonce
+            or j.settlement
+            or j.payment_start_block is None
+            or j.payment_valid_after is None
+            or j.payment_valid_before is None
+            or now.timestamp() < j.payment_valid_before
+            or self.status != "active"
+            or self.version != j.version
+            or now >= self.policy.expires
+        ):
+            raise ValueError("No eligible unsent order")
+        j.local_abort = UnsentIntent(
+            nonce=nonce,
+            from_block=j.payment_start_block,
+            valid_after=j.payment_valid_after,
+            valid_before=j.payment_valid_before,
+        )
+        j.payment_nonce = None
+        j.payment_start_block = j.payment_valid_after = j.payment_valid_before = None
+        j.stage, j.reason = "funded", ""
 
     def settled(self, job: UUID, nonce: str, receipt: str) -> None:
         j = self.selected(job)

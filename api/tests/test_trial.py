@@ -120,9 +120,11 @@ async def test_wrong_step_network_or_oversize_fee_never_reaches_wallet(stack):
             trial.Trial(cold().profile, cold().run, b"different").status()
 
 
-@pytest.mark.parametrize("late", [True, False])
+@pytest.mark.parametrize(
+    ("late", "abort"), [(True, False), (False, False), (False, True)]
+)
 async def test_two_jobs_single_dispatch_then_recover_after_timeout(
-    stack, monkeypatch, late
+    stack, monkeypatch, late, abort
 ):
     cold, key, result, _, approve, sent = stack
     o = cold().orders[0]
@@ -279,7 +281,47 @@ async def test_two_jobs_single_dispatch_then_recover_after_timeout(
             assert not facilitator and len(sent) == 5
             return
         assert cold().status()["next"] == "purchase"
+        if abort:
+
+            def local_failure(_):
+                raise ValueError("No local signature")
+
+            with pytest.raises(ValueError, match="No local"):
+                await cold().advance(h, "purchase", local_failure)
+            assert cold().status()["next"] is None and not facilitator
+            with pytest.raises(ValueError, match="No eligible"):
+                await cold().resume_unsent(h)
+            with store.connect() as db:
+                store.update(
+                    db,
+                    cold().tenant,
+                    cold().purse(db),
+                    lambda b, t: setattr(
+                        b.selected(o.job),
+                        "payment_valid_before",
+                        int(t.timestamp()) - 1,
+                    ),
+                )
+
+            async def used(*args, **kwargs):
+                return False
+
+            async def unused(client, order, expiry, *, finalized):
+                assert order == o and not finalized
+                return True
+
+            with monkeypatch.context() as temp:
+                temp.setattr(buyer, "nonce_unused", used)
+                with pytest.raises(Gap, match="authorization"):
+                    await cold().resume_unsent(h)
+                temp.setattr(buyer, "nonce_unused", unused)
+                await cold().resume_unsent(h)
+                with pytest.raises(ValueError):
+                    await cold().resume_unsent(h)
+            assert cold().status()["next"] == "purchase" and not facilitator
         await cold().advance(h, "purchase", lambda msg: sign(key, msg))
+        with pytest.raises(ValueError):
+            await cold().resume_unsent(h)
         with pytest.raises(Gap):
             await cold().advance(h, "purchase", lambda _: pytest.fail("second charge"))
     async with cli() as h:

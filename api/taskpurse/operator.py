@@ -13,6 +13,7 @@ from uuid import UUID
 import httpx
 from eth_account import Account
 from eth_account.messages import SignableMessage
+from eth_account.signers.local import LocalAccount
 from stellar_sdk import TransactionEnvelope
 
 from . import receipts, testnet
@@ -76,19 +77,32 @@ def stellar_sign(
     return TransactionEnvelope.from_xdr(result.stdout.strip(), testnet.PASSPHRASE)
 
 
-def buyer_sign(
-    directory: Path, trial: Trial, action: str, message: SignableMessage
-) -> str:
+def buyer_account(directory: Path, trial: Trial) -> LocalAccount:
+    """Validate the disposable signer locally before reserving a payment intent."""
     private_path(directory)
     path = directory / "buyer.key"
     private_path(path)
+    require(path.stat().st_size <= 68, "Unexpected signer format")
+    data = path.read_bytes()
+    try:
+        key: LocalAccount = Account.from_key(
+            data if len(data) == 32 else data.decode("ascii").strip()
+        )
+    except Exception:
+        raise Gap("Invalid test buyer format") from None
+    require(key.address.lower() == trial.profile.buyer, "Wrong test buyer")
+    return key
+
+
+def buyer_sign(
+    directory: Path, trial: Trial, action: str, message: SignableMessage
+) -> str:
     require(
         (action == "purchase" and message.version == b"\x01")
         or (action == "retrieve" and message.version == b"E"),
         "Wrong signature purpose",
     )
-    key = Account.from_key(path.read_text().strip())
-    require(key.address.lower() == trial.profile.buyer, "Wrong test buyer")
+    key = buyer_account(directory, trial)
     return "0x" + bytes(key.sign_message(message).signature).hex()
 
 
@@ -107,7 +121,7 @@ async def main() -> None:
     )
     mode.add_argument(
         "--permit",
-        choices=(*STEPS, "purchase", "retrieve"),
+        choices=(*STEPS, "resume-unsent", "purchase", "retrieve"),
         help="Sign and send this one operation, or sign an order lookup for retrieve",
     )
     parser.add_argument(
@@ -133,7 +147,11 @@ async def main() -> None:
                 await trial.submit(
                     http, args.permit, lambda role, tx: stellar_sign(home, role, tx)
                 )
+            elif args.permit == "resume-unsent":
+                buyer_account(home, trial)
+                await trial.resume_unsent(http)
             else:
+                buyer_account(home, trial)
                 await trial.advance(
                     http,
                     args.permit,

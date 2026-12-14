@@ -328,6 +328,42 @@ class Trial:
         with store.connect() as db:
             store.update(db, self.tenant, purse, hold)
 
+    async def resume_unsent(self, http: httpx.AsyncClient) -> None:
+        """Reopen a local signing failure only. No signer, burn or payment call."""
+        order = self.orders[0]
+        with store.connect() as db:
+            ids, _, p = self.history(db)
+            purse = self.purse(db)
+            book = store.load(db, self.tenant, purse)
+        j = book.selected(order.job)
+        now = datetime.now(UTC)
+        require(
+            j.burn == ids["dispatch"]
+            and book.policy == p
+            and buyer.window_fits(book, now),
+            "Original mandate unavailable",
+        )
+        previous = j.payment_valid_before
+        nonce = order.nonce()
+        book.resume_unsent(order.job, nonce, now)
+        assert previous is not None
+        testnet.verify_state(self.profile, p, spent=j.source_units, funded=True)
+        # A locally aborted authorization header never left the process. Also
+        # require its deadline to have passed on chain and a fresh unpaid offer.
+        # An ambiguous external attempt instead requires finalized reconciliation.
+        require(
+            await buyer.quote(http, order)
+            and await buyer.nonce_unused(http, order, previous, finalized=False),
+            "Check the original order and authorization",
+        )
+        with store.connect() as db:
+            store.update(
+                db,
+                self.tenant,
+                purse,
+                lambda b, t: b.resume_unsent(order.job, nonce, t),
+            )
+
     async def advance(
         self, http: httpx.AsyncClient, action: str, sign: buyer.Sign | None = None
     ) -> None:

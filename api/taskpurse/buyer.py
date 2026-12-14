@@ -274,12 +274,21 @@ async def deliver(
 
 
 async def expired_unused(http: httpx.AsyncClient, o: Order, expiry: int) -> bool:
+    return await nonce_unused(http, o, expiry, finalized=True)
+
+
+async def nonce_unused(
+    http: httpx.AsyncClient, o: Order, expiry: int, *, finalized: bool
+) -> bool:
     require(
         int(await receipts.rpc(http, receipts.BASE, "eth_chainId", []), 16) == 84532,
         "Wrong network",
     )
     head = await receipts.rpc(
-        http, receipts.BASE, "eth_getBlockByNumber", ["finalized", False]
+        http,
+        receipts.BASE,
+        "eth_getBlockByNumber",
+        ["finalized" if finalized else "latest", False],
     )
     if int(head["timestamp"], 16) < expiry:
         return False

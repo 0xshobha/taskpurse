@@ -16,7 +16,7 @@ Use throwaway test identities. Keep the entire operator directory outside the ch
 
 1. Install Stellar CLI 30 and the Rust `wasm32v1-none` target. Run `./treasury/build` at the project root. The trial uses the fixed artifact only.
 2. Set `D` to an absolute path for a new private directory. Use permissions 0700 on it and 0600 on files. Generate the Stellar CLI identities `tp-owner` and `tp-agent` with `stellar keys generate NAME --config-dir "$D"`. Keep them separate. Obtain their public addresses with `stellar keys public-key NAME --config-dir "$D"`.
-3. Use two new Base Sepolia accounts with different addresses. Only the buyer needs to sign. The local test adapter expects the disposable buyer key as a single hex string in `$D/buyer.key`. Use a dedicated local test signer. The seller uses only the public payee address.
+3. Use two new Base Sepolia accounts with different addresses. Only the buyer needs to sign. The local test adapter expects the disposable buyer key as exactly 32 raw bytes or a single hex string in `$D/buyer.key`. Use a dedicated local test signer. The seller uses only the public payee address.
 4. From the `api` directory, the following command creates a public profile and a unique run ID. Set `BUYER` and `PAYEE` to the two public 0x addresses. Run it once. No private keys are printed or included in the profile.
 
 ```sh
@@ -81,6 +81,7 @@ Each signature is a separate explicit action. Use the exact profile and binding 
 After each transaction, run `uv run python -m taskpurse.operator "$D" --observe` when status shows `observe`. That command cannot sign. Run it again as needed after ledger confirmation or Base finality. A pending worker lease can take 30 seconds to clear, or 210 seconds for an interrupted report retrieval. Delivery and reconciliation use the original job. To view a completed answer again, use the status command.
 
 - A recorded hash means an attempt was prepared. After a lost response, inspect that same hash. A failed or unresolved setup stops progress. Never reset local history to resend.
+- If a local signer error leaves a minted job held with **Payment was not sent**, correct the signer format. After the original window ends, `--permit resume-unsent` with the reviewed binding can restore this same job once. It checks the original policy, the unpaid offer and the unused nonce. It cannot sign. A separate approved `purchase` still has to use that same nonce. A timeout after sending is ineligible. Use `--observe` for an uncertain response.
 - When a mint arrives too late for the 180-second payment window, the Base credit stays on hold. A missing payment log alone cannot release an authorization.
 - Stop the seller after the run. Keep the database and operator directory private. The fixed contract exposes owner-only pause, revoke and reclaim operations. These are outside the trial runner.
 - The CLI is a test harness for an operator on a private machine. A hosted wallet service, key custody for other people and automated recovery of stranded funds are outside its scope.
