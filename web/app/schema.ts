@@ -164,6 +164,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Public Run
+         * @description Replay the signed funding operations, job binding, code identity and final Base mint.
+         */
+        get: operations["public_run_v1_run_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/run/research": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Public Research
+         * @description Recompute the public trial question with no wallet and no payment.
+         */
+        get: operations["public_research_v1_run_research_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -332,6 +372,37 @@ export interface components {
             /** Follow */
             follow: number;
         };
+        /** Mint */
+        Mint: {
+            /** Minted */
+            minted: string;
+            /** Block */
+            block: number;
+            /** Nonce */
+            nonce: string;
+            /** Depositor */
+            depositor: string;
+            /** Recipient */
+            recipient: string;
+            /** Gross Micro */
+            gross_micro: number;
+            /** Max Fee Micro */
+            max_fee_micro: number;
+            /** Fee Micro */
+            fee_micro: number;
+            /** Net Micro */
+            net_micro: number;
+            /**
+             * Route
+             * @enum {string}
+             */
+            route: "forward" | "direct";
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+        };
         /** Movement */
         Movement: {
             /** Tx */
@@ -470,6 +541,43 @@ export interface components {
             /** Finding */
             finding: string;
         };
+        /** Run */
+        Run: {
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            treasury: components["schemas"]["Treasury"];
+            /** Deposit */
+            deposit: string;
+            /** Dispatch */
+            dispatch: string;
+            /**
+             * Job
+             * Format: uuid
+             */
+            job: string;
+            /** Scope */
+            scope: string;
+            /** Initial */
+            initial: string;
+            /** Sent */
+            sent: string;
+            /** Forwarding Limit */
+            forwarding_limit: string;
+            /** After Dispatch */
+            after_dispatch: string;
+            /** Mint Hash */
+            mint_hash: string;
+            /** Mint Block */
+            mint_block: number | null;
+            /** Finalized Block */
+            finalized_block: number;
+            mint: components["schemas"]["Mint"] | null;
+            /** Rpc Events Checked */
+            rpc_events_checked: boolean;
+        };
         /** Totals */
         Totals: {
             /** Action */
@@ -481,10 +589,6 @@ export interface components {
         };
         /** Transfer */
         Transfer: {
-            /** Burn */
-            burn: string;
-            /** Ledger */
-            ledger: number;
             /** Minted */
             minted: string;
             /** Block */
@@ -513,11 +617,21 @@ export interface components {
              * Format: date-time
              */
             checked_at: string;
+            /** Burn */
+            burn: string;
+            /** Ledger */
+            ledger: number;
         };
         /** Treasury */
         Treasury: {
             /** Contract */
             contract: string;
+            /** Owner */
+            owner: string;
+            /** Agent */
+            agent: string;
+            /** Recipient */
+            recipient: string;
             /** Deployment */
             deployment: string;
             /** Ledger */
@@ -790,6 +904,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Treasury"];
+                };
+            };
+        };
+    };
+    public_run_v1_run_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Run"];
+                };
+            };
+        };
+    };
+    public_research_v1_run_research_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowUp"];
                 };
             };
         };

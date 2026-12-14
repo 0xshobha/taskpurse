@@ -1,0 +1,285 @@
+"use client";
+import { useEffect, useState } from "react";
+import {
+  CheckCircle2,
+  Clock3,
+  RefreshCw,
+  ArrowUpRight,
+  FileDown,
+} from "lucide-react";
+import { micro, units } from "../amounts";
+import type { components } from "../schema";
+import { brief } from "../research/brief";
+
+type Data = components["schemas"];
+type Trial = Data["Run"];
+type Finding = Data["FollowUp"];
+type Reads = { run: Trial; "run/research": Finding };
+const stellar = "https://horizon-testnet.stellar.org/transactions/";
+const base = "https://sepolia.basescan.org/tx/";
+
+function usePublic<K extends keyof Reads>(path: K) {
+  const [turn, again] = useState(0);
+  const [data, save] = useState<Reads[K]>();
+  const [failed, fail] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/v1/" + path, { signal: controller.signal, cache: "no-store" })
+      .then((r) => {
+        if (!r.ok) throw Error();
+        return r.json();
+      })
+      .then((d) => {
+        if (!controller.signal.aborted) save(d);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) fail(true);
+      });
+    return () => controller.abort();
+  }, [path, turn]);
+  function refresh() {
+    fail(false);
+    save(undefined);
+    again((t) => t + 1);
+  }
+  return { data, failed, refresh };
+}
+function Source({
+  href,
+  children,
+}: {
+  href: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <a className="out" href={href} target="_blank" rel="noreferrer">
+      {children}
+      <ArrowUpRight size={15} />
+    </a>
+  );
+}
+function Wait({
+  failed,
+  refresh,
+  children,
+}: {
+  failed: boolean;
+  refresh: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="busy" role="status">
+      {failed ? (
+        <div>
+          <p>
+            We couldn’t verify the full record. You can retry without sending
+            funds.
+          </p>
+          <button onClick={refresh}>
+            <RefreshCw size={16} /> Try again
+          </button>
+        </div>
+      ) : (
+        <>
+          <RefreshCw size={16} className="spin" />
+          {children}
+        </>
+      )}
+    </div>
+  );
+}
+function Answer() {
+  const { data: r, failed, refresh } = usePublic("run/research");
+  return (
+    <section className="paper runSection">
+      <div className="eyebrow">01 / Research · Stellar public data</div>
+      <h2>Did the YieldBlox position withdraw again?</h2>
+      {!r ? (
+        <Wait failed={failed} refresh={refresh}>
+          Checking the starting interval and 24 more ledgers…
+        </Wait>
+      ) : (
+        <>
+          <p>
+            After {r.pages[0].withdrawals} withdrawals in the original interval,
+            Nightshift found {r.matches.length} more from the same position.
+          </p>
+          <div className="net">
+            {units(r.distribution.same_position)}{" "}
+            <small>USDC withdrawn again</small>
+          </div>
+          <div className="strip" aria-label="24 subsequent ledgers">
+            {r.pages
+              .slice(1)
+              .flatMap((p) => p.headers)
+              .map((h) => {
+                const found = r.matches.some((m) => m.ledger === h.sequence);
+                return (
+                  <span
+                    key={h.sequence}
+                    className={found ? "hit" : ""}
+                    title={
+                      "Ledger " + h.sequence + (found ? " · Withdrawal" : "")
+                    }
+                  />
+                );
+              })}
+          </div>
+          <div className="stripLabels">
+            <span>{r.question.end}</span>
+            <span>24 ledgers</span>
+            <span>{r.question.end + 23}</span>
+          </div>
+          {r.matches.map((m) => (
+            <div className="row" key={m.tx}>
+              <Source
+                href={
+                  "https://horizon.stellar.org/transactions/" +
+                  m.tx +
+                  "/effects?limit=200"
+                }
+              >
+                Ledger {m.ledger}
+              </Source>
+              <strong>{units(m.amount)} USDC</strong>
+            </div>
+          ))}
+          <p className="note">
+            This is a fresh reconstruction from public records. A shared
+            position can serve many people.
+          </p>
+          <div className="sources">
+            <a className="out" href={brief(r)} download="yieldblox-brief.md">
+              Save brief <FileDown size={16} />
+            </a>
+            <Source href="/api/v1/run/research">
+              Inspect all four intervals
+            </Source>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+function Funding({ run: r }: { run: Trial }) {
+  const floor = Number(r.treasury.protected_floor);
+  return (
+    <section className="paper runSection">
+      <div className="eyebrow">02 / Treasury · Stellar Testnet</div>
+      <h2>How much stayed behind?</h2>
+      <p>
+        The treasury sent {units(r.sent)} of {units(r.initial)} test USDC. It
+        had a lifetime limit of {units(r.treasury.cap)}.
+      </p>
+      <div className="net">
+        {units(r.after_dispatch)} <small>test USDC left</small>
+      </div>
+      <div className="purseTrack" aria-hidden="true">
+        <i
+          style={{ width: (100 * Number(r.sent)) / Number(r.initial) + "%" }}
+        />
+        <i style={{ width: (100 * floor) / Number(r.initial) + "%" }} />
+      </div>
+      <div className="stripLabels">
+        <span>Sent · {units(r.sent)}</span>
+        <span>Reserve · {units(r.treasury.protected_floor)}</span>
+      </div>
+      <div className="row">
+        <Source href={stellar + r.deposit}>Owner deposit</Source>
+        <strong>{units(r.initial)}</strong>
+      </div>
+      <div className="row">
+        <Source href={stellar + r.dispatch}>Agent dispatch</Source>
+        <strong>−{units(r.sent)}</strong>
+      </div>
+      <div className="row">
+        <span>Messenger approval left</span>
+        <strong>{units(r.treasury.messenger_allowance)}</strong>
+      </div>
+      <p className="note">
+        The competing Fixed V2 request exceeded the remaining allowance. The
+        spending limit and the reserve are separate rules.
+      </p>
+      <div className="sources">
+        <Source href={stellar + r.treasury.deployment}>
+          Treasury deployment
+        </Source>
+        <Source href="/api/v1/treasury">Live balance</Source>
+      </div>
+    </section>
+  );
+}
+function Credit({ run: r, refresh }: { run: Trial; refresh: () => void }) {
+  return (
+    <section className="paper runSection credit">
+      <div className="eyebrow">03 / Transfer · Base Sepolia</div>
+      <h2>
+        {r.mint ? (
+          <>
+            <CheckCircle2 size={23} /> {micro(r.mint.net_micro)} test USDC
+            arrived
+          </>
+        ) : (
+          <>
+            <Clock3 size={23} /> Waiting for Base finality
+          </>
+        )}
+      </h2>
+      {r.mint ? (
+        <p>
+          Circle forwarding cost {micro(r.mint.fee_micro)} test USDC. The
+          message, recipient and net credit match the signed Stellar dispatch.
+        </p>
+      ) : (
+        <p>
+          The agent cannot spend this credit until the mint block is finalized.
+          Rechecking never sends another payment.
+        </p>
+      )}
+      <div className="row">
+        <Source href={base + r.mint_hash}>Mint block</Source>
+        <strong>{r.mint_block ?? "Unavailable"}</strong>
+      </div>
+      <div className="row">
+        <span>Finalized through</span>
+        <strong>{r.finalized_block}</strong>
+      </div>
+      <p className="note">
+        {r.rpc_events_checked
+          ? "Checked Stellar contract events and signed transactions."
+          : r.mint
+            ? "The RPC no longer retains these events. Checked signed Horizon transactions and the deployed code."
+            : "The finalized receipt check is still open."}{" "}
+        A mint alone cannot prove a purchase.
+      </p>
+      <div className="sources">
+        <button className="outline" onClick={refresh}>
+          <RefreshCw size={16} />
+          Check again
+        </button>
+        <Source href="/api/v1/run">Verification JSON</Source>
+      </div>
+    </section>
+  );
+}
+export function Replay() {
+  const { data, failed, refresh } = usePublic("run");
+  return (
+    <div className="runGrid">
+      <Answer />
+      {data ? (
+        <>
+          <Funding run={data} />
+          <Credit run={data} refresh={refresh} />
+        </>
+      ) : (
+        <section className="paper runSection">
+          <div className="eyebrow">02 / Testnet funding</div>
+          <Wait failed={failed} refresh={refresh}>
+            Checking code, signatures and balances…
+          </Wait>
+        </section>
+      )}
+    </div>
+  );
+}

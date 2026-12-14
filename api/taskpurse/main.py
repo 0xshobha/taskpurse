@@ -13,6 +13,7 @@ from .ledger import Gap, Pool, Result
 from .preview import router as previews
 from .pricing import Comparison, Estimate, comparison, estimate
 from .receipts import router as receipts
+from .run import router as run
 
 
 @asynccontextmanager
@@ -94,3 +95,4 @@ app.include_router(previews)
 app.include_router(receipts)
 app.include_router(follow)
 app.include_router(deployment)
+app.include_router(run)

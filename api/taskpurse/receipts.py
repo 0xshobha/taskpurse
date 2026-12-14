@@ -34,9 +34,7 @@ ZERO = bytes(32)
 router = APIRouter(prefix="/v1")
 
 
-class Transfer(BaseModel):
-    burn: str
-    ledger: int
+class Mint(BaseModel):
     minted: str
     block: int
     nonce: str
@@ -48,6 +46,11 @@ class Transfer(BaseModel):
     net_micro: int
     route: Literal["forward", "direct"]
     checked_at: datetime
+
+
+class Transfer(Mint):
+    burn: str
+    ledger: int
 
 
 class Failed(Gap):
@@ -160,15 +163,9 @@ def reconcile(tx: Json, attested: Json, receipt: Json) -> Transfer:
     )
     values = fields(deposit)
     original = bytes.fromhex(fields(sent)["message"]["bytes"])
+    mint = attested_mint(attested, receipt, depositor)
     msg = raw(attested["message"])
-    require(
-        attested["status"] == "complete" and attested["cctpVersion"] == 2,
-        "Incomplete attestation",
-    )
-    require(
-        len(original) == len(msg) and msg[376:] in (b"", HOOK) and len(msg) >= 376,
-        "Unknown CCTP message length or hook",
-    )
+    require(len(msg) == len(original), "Unexpected message length")
     require(
         all(
             msg[a:b] == original[a:b]
@@ -181,6 +178,41 @@ def reconcile(tx: Json, attested: Json, receipt: Json) -> Transfer:
         and original[144:148] == bytes(4)
         and original[312:376] == bytes(64),
         "Unexpected source initialization",
+    )
+    gross, cap, recipient = mint.gross_micro, mint.max_fee_micro, word(mint.recipient)
+    require(
+        values["destination_domain"]["u32"] == 6
+        and values["mint_recipient"]["bytes"] == recipient.hex()
+        and values["destination_caller"]["bytes"] == ZERO.hex()
+        and values["destination_token_messenger"]["bytes"] == msg[76:108].hex(),
+        "Destination mismatch",
+    )
+    require(
+        values["amount"]["i128"] == str(gross)
+        and values["max_fee"]["i128"] == str(cap)
+        and values["hook_data"]["bytes"] == msg[376:].hex(),
+        "Deposit terms mismatch",
+    )
+    require(
+        pull["topics"][1:3] == [{"address": depositor}, {"address": MESSENGER}]
+        and burn["topics"][1] == {"address": MESSENGER}
+        and pull["data"] == burn["data"] == {"i128": str(gross * 10)},
+        "Stellar debit does not reconcile",
+    )
+    return Transfer(burn=tx["txHash"], ledger=tx["ledger"], **mint.model_dump())
+
+
+def attested_mint(attested: Json, receipt: Json, depositor: str) -> Mint:
+    """Match a Circle message to the Base logs. This alone cannot prove a Stellar burn."""
+    require(receipt["status"] == "0x1", "Unsuccessful mint")
+    msg = raw(attested["message"])
+    require(
+        attested["status"] == "complete" and attested["cctpVersion"] == 2,
+        "Incomplete attestation",
+    )
+    require(
+        msg[376:] in (b"", HOOK) and len(msg) >= 376,
+        "Unknown CCTP message length or hook",
     )
     require(
         msg[:12] == bytes.fromhex("000000010000001b00000006")
@@ -217,25 +249,6 @@ def reconcile(tx: Json, attested: Json, receipt: Json) -> Transfer:
         "Fee or expiration invalid",
     )
     net = gross - fee
-    require(
-        values["destination_domain"]["u32"] == 6
-        and values["mint_recipient"]["bytes"] == recipient.hex()
-        and values["destination_caller"]["bytes"] == ZERO.hex()
-        and values["destination_token_messenger"]["bytes"] == msg[76:108].hex(),
-        "Destination mismatch",
-    )
-    require(
-        values["amount"]["i128"] == str(gross)
-        and values["max_fee"]["i128"] == str(cap)
-        and values["hook_data"]["bytes"] == msg[376:].hex(),
-        "Deposit terms mismatch",
-    )
-    require(
-        pull["topics"][1:3] == [{"address": depositor}, {"address": MESSENGER}]
-        and burn["topics"][1] == {"address": MESSENGER}
-        and pull["data"] == burn["data"] == {"i128": str(gross * 10)},
-        "Stellar debit does not reconcile",
-    )
     for name in ("destinationMintTxHash", "forwardTxHash"):
         if attested.get(name):
             require(
@@ -265,9 +278,7 @@ def reconcile(tx: Json, attested: Json, receipt: Json) -> Transfer:
         "Mint or fee mismatch",
     )
     transfer(receipt, ZERO, recipient, net)
-    return Transfer(
-        burn=tx["txHash"],
-        ledger=tx["ledger"],
+    return Mint(
         minted=receipt["transactionHash"],
         block=block,
         nonce=attested["eventNonce"],

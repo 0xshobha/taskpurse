@@ -10,6 +10,7 @@ export function GET() {
       "## Documentation",
       "- [API and units](" + origin + "developers)",
       "- [OpenAPI](" + origin + "api/openapi.json)",
+      "- [Recorded testnet run](" + origin + "run)",
       "- [Nightshift research](" + origin + "research)",
       "- [Testnet transfer checks](" + origin + "verify)",
       "",

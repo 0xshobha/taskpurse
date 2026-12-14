@@ -2,7 +2,6 @@
 import Link from "next/link";
 import {
   ArrowRight,
-  ArrowDown,
   SlidersHorizontal,
   ShieldCheck,
   ChevronDown,
@@ -137,9 +136,9 @@ export function Planner() {
             <Link className="button" href="/research">
               Run free research <ArrowRight size={19} />
             </Link>
-            <a className="textLink" href="#budget">
-              Preview a budget <ArrowDown size={16} />
-            </a>
+            <Link className="textLink" href="/run">
+              See the testnet run <ArrowRight size={16} />
+            </Link>
           </div>
           <div className="slider">
             <div>
@@ -171,7 +170,9 @@ export function Planner() {
             />
             <div>
               <span>Example · {micro(balance)} USDC on Stellar</span>
-              <b>{micro(free)} available</b>
+              <a href="#budget" className="jump">
+                {micro(free)} available ↓
+              </a>
             </div>
             <div className="need" aria-live="polite">
               <span>

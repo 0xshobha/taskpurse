@@ -29,7 +29,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
               TaskPurse
             </Link>
             <div className="navlinks">
-              <Link href="/#how">How it works</Link>
+              <Link href="/run">Testnet run</Link>
               <Link href="/verify">Verify transfer</Link>
               <Link href="/developers">Developers</Link>
             </div>
@@ -43,7 +43,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         <main id="main">{children}</main>
         <footer className="wrap">
           <strong>TaskPurse</strong>
-          <span>Public ledger reads · Testnet estimates</span>
+          <Link href="/run">Testnet run</Link>
+          <span>Public research · Testnet transfers</span>
           <Link href="/verify">Verify transfer</Link>
           <Link href="/developers">Developers ↗</Link>
         </footer>

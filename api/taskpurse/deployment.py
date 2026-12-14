@@ -28,6 +28,9 @@ SHA256 = "3beb841e82fe9292b2e3df82d06fb6aa87f4d5191ae4487999cdafc9e27b830a"
 
 class Treasury(BaseModel):
     contract: str
+    owner: str
+    agent: str
+    recipient: str
     deployment: str
     ledger: int
     wasm_sha256: str
@@ -89,6 +92,9 @@ def inspect(tx: Json) -> Treasury:
     expires = datetime.fromtimestamp(scval.from_uint64(m["expires"]), UTC)
     return Treasury(
         contract=CONTRACT,
+        owner=owner,
+        agent=scval.from_address(m["agent"]).address,
+        recipient="0x" + scval.from_bytes(m["recipient"])[12:].hex(),
         deployment=DEPLOY,
         ledger=tx["ledger"],
         wasm_sha256=SHA256,
