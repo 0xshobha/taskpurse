@@ -140,6 +140,8 @@ async def preview(data: Inputs, request: Request, response: Response) -> Preview
     """Save a hypothetical budget. Prices come from you. Forwarding comes from Circle sandbox."""
     if request.headers.get("x-taskpurse") != "preview":
         raise HTTPException(403, "Use the preview client")
+    if data.max_fee_micro >= data.cap_micro:
+        raise HTTPException(422, "Set a fee cap below the per-job limit.")
     if (
         data.floor_micro > data.stellar_micro
         or min(data.cap_micro, data.price_micro) == 0

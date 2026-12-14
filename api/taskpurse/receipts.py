@@ -336,9 +336,10 @@ async def destination(http: httpx.AsyncClient, tx: Json) -> Transfer:
         raise Pending("Circle has no attestation for this burn yet")
     iris.raise_for_status()
     (a,) = iris.json()["messages"]
-    if a["status"] != "complete" or not a.get("destinationMintTxHash"):
+    mint = a.get("destinationMintTxHash") or a.get("forwardTxHash")
+    if a["status"] != "complete" or not mint:
         raise Pending("Waiting for attestation or a matching destination mint")
-    receipt = await base_receipt(http, a["destinationMintTxHash"])
+    receipt = await base_receipt(http, mint)
     return reconcile(tx, a, receipt)
 
 

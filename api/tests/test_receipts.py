@@ -218,3 +218,48 @@ async def test_external_cctp():
             result.gross_micro == result.net_micro + result.fee_micro
             and result.net_micro > 0
         )
+
+
+def test_restart_uses_only_saved_events():
+    from taskpurse.worker import burn_record, job_key, restored
+
+    tx, attested, receipt = sample()
+    t = r.reconcile(tx, attested, receipt)
+    p, bids = scenario()
+    b = book_for(
+        p.model_copy(update={"recipient": t.recipient, "treasury": t.depositor}), bids
+    )
+    j = b.allocated[0]
+    j.burn = tx["txHash"]
+    op = tx["resultMetaJson"]["v4"]["operations"][0]
+    op["events"].append(
+        {
+            "type": "contract",
+            "contract_id": t.depositor,
+            "body": {
+                "v0": {
+                    "topics": [
+                        {"symbol": "dispatched"},
+                        {"bytes": job_key(j.bid.job).hex()},
+                    ],
+                    "data": {
+                        "map": [
+                            {"key": {"symbol": k}, "val": v}
+                            for k, v in {
+                                "version": {"u32": 1},
+                                "gross": {"i128": "5500000"},
+                                "max_fee": {"i128": "500000"},
+                                "remaining": {"i128": "4500007"},
+                            }.items()
+                        ]
+                    },
+                }
+            },
+        }
+    )
+    op["events"].append({"type": "diagnostic"})
+    record = burn_record(tx, t.depositor)
+    assert "diagnostic" not in record.events_json
+    replay = restored(j.burn, record)
+    assert dispatch_identity(replay, b, j) == dispatch_identity(tx, b, j)
+    match(b, j, r.reconcile(replay, attested, receipt))

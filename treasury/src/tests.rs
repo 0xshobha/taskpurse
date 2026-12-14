@@ -155,6 +155,8 @@ fn revoke_cannot_resume_and_stale_work_cannot_run() {
     let c = TreasuryClient::new(&env, &id);
     let k = BytesN::from_array(&env, &[3; 32]);
     c.pause(&true);
+    c.pause(&true);
+    assert_eq!(c.state().version, 2);
     assert_eq!(
         c.try_dispatch(&k, &2, &500, &0, &false),
         Err(Ok(Error::Stopped.into()))
@@ -170,6 +172,8 @@ fn revoke_cannot_resume_and_stale_work_cannot_run() {
         Err(Ok(Error::Stale.into()))
     );
     c.revoke();
+    c.revoke();
+    assert_eq!(c.state().version, 4);
     assert_eq!(c.try_pause(&false), Err(Ok(Error::Stopped.into())));
     c.reclaim();
     assert_eq!(token::Client::new(&env, &m.asset).balance(&m.owner), 1007);

@@ -1,18 +1,54 @@
 """Read-only observers. Only a durable claim may advance a private job."""
 
 import hashlib
+import json
 from uuid import UUID
 
 import httpx
 
 from . import receipts as proof
 from . import store
-from .budget import Book, Job
+from .budget import Book, BurnRecord, Job
 from .ledger import Json, require
 
 
 def job_key(job: UUID) -> bytes:
     return hashlib.sha256(b"taskpurse:job:v1" + job.bytes).digest()
+
+
+def burn_record(tx: Json, treasury: str) -> BurnRecord:
+    events = [
+        e for op in tx["resultMetaJson"]["v4"]["operations"] for e in op["events"]
+    ]
+    keep = [
+        (treasury, "dispatched"),
+        (proof.MESSENGER, "deposit_for_burn"),
+        (proof.TRANSMITTER, "message_sent"),
+        (proof.ASSET, "transfer"),
+        (proof.ASSET, "burn"),
+    ]
+    selected = [
+        {
+            "type": "contract",
+            "contract_id": addr,
+            "body": {"v0": proof.contract_event(events, addr, name)},
+        }
+        for addr, name in keep
+    ]
+    return BurnRecord(
+        ledger=tx["ledger"], events_json=json.dumps(selected, separators=(",", ":"))
+    )
+
+
+def restored(burn: str, record: BurnRecord) -> Json:
+    return {
+        "txHash": burn,
+        "status": "SUCCESS",
+        "ledger": record.ledger,
+        "resultMetaJson": {
+            "v4": {"operations": [{"events": json.loads(record.events_json)}]}
+        },
+    }
 
 
 def dispatch_identity(tx: Json, book: Book, j: Job) -> str:
@@ -50,8 +86,9 @@ def match(book: Book, j: Job, t: proof.Transfer) -> None:
         t.route == j.bid.route
         and t.gross_micro * 10 == j.source_units
         and t.max_fee_micro == j.fee_micro
-        and t.net_micro == j.missing
-        and t.fee_micro == j.fee_micro,
+        and t.net_micro >= j.missing
+        and 0 <= t.fee_micro <= j.fee_micro
+        and t.net_micro + t.fee_micro == t.gross_micro,
         "Amount or route changed",
     )
 
@@ -90,13 +127,23 @@ async def observe(
     if stage not in ("burn_pending", "mint_pending") or not j.burn:
         raise ValueError("Nothing to reconcile")
     burn = j.burn
-    tx = await proof.source(http, burn)
+    tx = (
+        restored(burn, j.source_record)
+        if j.source_record
+        else await proof.source(http, burn)
+    )
     identity = dispatch_identity(tx, book, j)
     if stage == "burn_pending":
+        record = burn_record(tx, book.policy.treasury)
         with store.connect() as db:
             return store.consume(
-                db, tenant, purse, lease, lambda b, _: b.burned(job, burn, identity)
+                db,
+                tenant,
+                purse,
+                lease,
+                lambda b, _: b.burned(job, burn, identity, record),
             )
+    require(j.message == identity, "Different burn record")
     t = await proof.destination(http, tx)
     match(book, j, t)
     with store.connect() as db:

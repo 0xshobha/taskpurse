@@ -18,6 +18,7 @@ Stage = Literal[
     "burn_pending",
     "mint_pending",
     "funded",
+    "held",
     "payment_pending",
     "paid",
     "delivered",
@@ -44,7 +45,7 @@ class Policy(BaseModel):
     def check_bounds(self) -> "Policy":
         if (
             self.floor_units > self.stellar_units
-            or not 0 < self.per_job_micro <= self.period_micro
+            or not self.max_fee_micro < self.per_job_micro <= self.period_micro
         ):
             raise ValueError("Invalid budget bounds")
         if (
@@ -69,6 +70,13 @@ class Bid(BaseModel):
     gas_reserved: bool = False
 
 
+class BurnRecord(BaseModel):
+    """Only the five public events needed to verify the transfer on restart."""
+
+    ledger: int = Field(ge=1)
+    events_json: str = Field(max_length=24000)
+
+
 class Job(BaseModel):
     bid: Bid
     stage: Stage = "queued"
@@ -79,15 +87,17 @@ class Job(BaseModel):
     fee_micro: int = 0
     burn: str | None = None
     message: str | None = None
+    source_record: BurnRecord | None = None
     bridge_nonce: str | None = None
     mint: str | None = None
+    surplus_micro: Money = 0
     payment_nonce: str | None = None
     settlement: str | None = None
     digest: str | None = None
 
     @property
     def cost(self) -> int:
-        return self.bid.price_micro + self.fee_micro
+        return self.bid.price_micro + self.fee_micro - self.surplus_micro
 
     @property
     def missing(self) -> int:
@@ -134,6 +144,29 @@ class Book(BaseModel):
 
     def allocate(self, now: datetime) -> None:
         p = self.policy
+        # Only work with no external intent can expire and release its reservation.
+        released = False
+        for j in self.jobs:
+            unsent = j.stage == "reserved" or (
+                j.stage == "funded" and not j.source_units
+            )
+            if (
+                unsent
+                and not j.burn
+                and not j.payment_nonce
+                and now >= min(p.expires, j.bid.expires)
+            ):
+                j.stage, j.reason = "canceled", "Quote expired before dispatch"
+                released = True
+            if j.stage == "funded" and j.mint and now >= p.expires:
+                j.stage, j.reason = "held", "Policy expired after transfer"
+        if released and self.status == "active" and now < p.expires:
+            for j in self.jobs:
+                if j.stage == "declined" and j.reason in (
+                    "Protected reserve",
+                    "Period limit",
+                ):
+                    j.stage, j.reason = "queued", ""
         for j in sorted(
             self.jobs, key=lambda x: (-x.bid.priority, x.bid.expires, x.bid.job)
         ):
@@ -196,12 +229,10 @@ class Book(BaseModel):
             ):
                 j.stage = "canceled"
                 j.reason = "Policy changed before dispatch"
-            elif j.stage in (
-                "burn_pending",
-                "mint_pending",
-                "funded",
-                "payment_pending",
-            ):
+            elif j.stage == "funded":
+                j.stage = "held"
+                j.reason = "Funds held after a policy change"
+            elif j.stage in ("burn_pending", "mint_pending", "payment_pending"):
                 j.reason = "Reconcile committed funds only"
 
     def check_terms(self, j: Job, bid: Bid, now: datetime) -> None:
@@ -211,7 +242,17 @@ class Book(BaseModel):
             or now >= min(bid.expires, self.policy.expires)
         ):
             raise ValueError("Policy inactive or quote expired")
-        if j.bid.model_copy(update={"expires": bid.expires}) != bid:
+        # A refreshed service offer cannot change what the bridge already cost.
+        terms = j.bid.model_copy(update={"expires": bid.expires})
+        if j.stage == "funded":
+            terms = terms.model_copy(
+                update={
+                    "route": bid.route,
+                    "fee_micro": bid.fee_micro,
+                    "gas_reserved": bid.gas_reserved,
+                }
+            )
+        if terms != bid:
             raise ValueError("Quote changed")
 
     def begin_burn(self, bid: Bid, tx: str, now: datetime) -> None:
@@ -222,12 +263,15 @@ class Book(BaseModel):
         j.stage = "burn_pending"
         j.burn = tx
 
-    def burned(self, job: UUID, tx: str, message: str) -> None:
+    def burned(
+        self, job: UUID, tx: str, message: str, source_record: BurnRecord | None = None
+    ) -> None:
         j = self.selected(job)
         if j.stage != "burn_pending" or j.burn != tx or not message:
             raise ValueError("Unexpected burn")
         j.stage = "mint_pending"
         j.message = message
+        j.source_record = source_record
 
     def minted(self, job: UUID, message: str, tx: str, amount: int, nonce: str) -> None:
         j = self.selected(job)
@@ -236,10 +280,15 @@ class Book(BaseModel):
             or j.message != message
             or not tx
             or not nonce
-            or amount != j.missing
+            or not j.missing <= amount <= j.missing + j.fee_micro
         ):
             raise ValueError("Mint does not cover this job")
-        j.stage = "funded"
+        # A lower final fee is real leftover credit. Keep it outside free_base.
+        j.surplus_micro = amount - j.missing
+        if self.status != "active" or self.version != j.version:
+            j.stage, j.reason = "held", "Funds held after a policy change"
+        else:
+            j.stage = "funded"
         j.mint = tx
         j.bridge_nonce = nonce
 

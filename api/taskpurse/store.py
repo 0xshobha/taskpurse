@@ -108,7 +108,7 @@ def update(
             old = before.selected(j.bid.job)
             if old.stage == j.stage:
                 continue
-            if j.stage == "funded" and j.mint:
+            if j.mint and not old.mint:
                 if not j.bridge_nonce:
                     raise ValueError("Missing bridge nonce")
                 db.execute(
@@ -119,6 +119,7 @@ def update(
                 "burn_pending": j.burn,
                 "mint_pending": j.message,
                 "funded": j.mint,
+                "held": j.mint,
                 "payment_pending": j.payment_nonce,
                 "paid": j.settlement,
             }.get(j.stage)

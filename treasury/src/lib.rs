@@ -127,6 +127,9 @@ impl Treasury {
         let mut state = Self::state(env.clone());
         state.mandate.owner.require_auth();
         ensure(&env, !state.revoked, Error::Stopped);
+        if state.paused == paused {
+            return;
+        }
         state.paused = paused;
         state.version += 1;
         save(&env, &state);
@@ -135,6 +138,9 @@ impl Treasury {
     pub fn revoke(env: Env) {
         let mut state = Self::state(env.clone());
         state.mandate.owner.require_auth();
+        if state.revoked {
+            return;
+        }
         state.revoked = true;
         state.version += 1;
         save(&env, &state);

@@ -276,3 +276,83 @@ def test_tabs_are_isolated_and_history_is_read_only():
         assert client.get("/v1/previews/latest").json() == result.json()
         client.cookies.clear()
         assert client.get("/v1/previews/latest").status_code == 404
+
+
+def test_expired_hold_reranks_only_unsent_jobs():
+    p, (low, high) = scenario()
+    now = datetime.now(UTC)
+    high = high.model_copy(update={"expires": now + timedelta(seconds=20)})
+    b = book_for(p, [high, low])
+    b.allocate(now + timedelta(seconds=21))
+    assert b.selected(high.job).stage == "canceled"
+    assert b.selected(low.job).stage == "reserved"
+    assert b.free_source == 4500007 and b.free_base == 0
+    b = book_for(p, [high, low])
+    b.begin_burn(high, "tx", now)
+    b.allocate(now + timedelta(seconds=21))
+    assert b.selected(high.job).stage == "burn_pending"
+    assert b.selected(low.job).stage == "declined"
+
+
+def test_renewed_offer_after_smaller_fee_and_surplus():
+    p, bids = scenario()
+    b = book_for(p, bids)
+    j = b.allocated[0]
+    now = datetime.now(UTC)
+    b.begin_burn(j.bid, "tx", now)
+    b.burned(j.bid.job, "tx", "message")
+    b.minted(j.bid.job, "message", "mint", 500001, "n")
+    assert j.surplus_micro == 1 and j.cost == 649999
+    assert b.free_base == 0 and b.free_source == 4500007
+    renew = j.bid.model_copy(
+        update={"fee_micro": 0, "expires": now + timedelta(seconds=30)}
+    )
+    with pytest.raises(ValueError, match="Quote changed"):
+        b.begin_payment(renew.model_copy(update={"seller": p.recipient}), "auth", now)
+    b.begin_payment(renew, "auth", now)
+    assert j.stage == "payment_pending" and j.fee_micro == 50000
+
+
+@database
+def test_pause_restart_and_delayed_mint_is_held():
+    p, bids = scenario()
+    tenant = str(uuid4())
+    high = bids[1]
+    burn, msg, mint, nonce = [str(uuid4()) for _ in range(4)]
+    with store.connect() as db:
+        store.migrate(db)
+        key = store.create(db, tenant, uuid4(), p, bids, preview=False)
+        store.allocate(db, tenant, key)
+        store.consume(
+            db,
+            tenant,
+            key,
+            store.claim(db, tenant, key),
+            lambda b, t: b.begin_burn(high, burn, t),
+        )
+        store.update(db, tenant, key, lambda b, t: b.control("pause"))
+    with store.connect() as db:
+        store.consume(
+            db,
+            tenant,
+            key,
+            store.claim(db, tenant, key),
+            lambda b, t: b.burned(high.job, burn, msg),
+        )
+        lease = store.claim(db, tenant, key)
+
+        def settle(b, t):
+            b.minted(high.job, msg, mint, 500001, nonce)
+
+        store.consume(db, tenant, key, lease, settle)
+        with pytest.raises(ValueError, match="Stale"):
+            store.consume(db, tenant, key, lease, settle)
+        b = store.update(db, tenant, key, lambda b, t: b.control("resume"))
+        assert b.selected(high.job).stage == "held" and b.free_source == 4500007
+        assert store.claim(db, tenant, key) is None
+        assert (
+            db.execute(
+                "SELECT count(*) FROM redeemed WHERE purse=%s", (key,)
+            ).fetchone()[0]
+            == 1
+        )
