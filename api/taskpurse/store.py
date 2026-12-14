@@ -165,7 +165,7 @@ def claim(db: Database, tenant: str, purse: UUID) -> tuple[UUID, str, UUID] | No
              AND (o.stage NOT IN ('reserved','funded') OR p.book->>'status'='active')
              ORDER BY o.job FOR UPDATE OF o SKIP LOCKED LIMIT 1
             )
-            UPDATE outbox o SET lease=%s,until=clock_timestamp()+interval '30 seconds'
+            UPDATE outbox o SET lease=%s,until=clock_timestamp() + CASE WHEN o.stage='paid' THEN interval '210 seconds' ELSE interval '30 seconds' END
             FROM next WHERE (o.purse,o.job,o.stage)=(next.purse,next.job,next.stage)
             RETURNING o.job,o.stage""",
             (purse, tenant, token),

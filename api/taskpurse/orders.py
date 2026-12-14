@@ -129,19 +129,19 @@ def authenticate(job: UUID, token: str, signature: str) -> Record:
     return item
 
 
-async def locate(http: httpx.AsyncClient, rec: Record) -> str:
+async def locate(http: httpx.AsyncClient, order: Order, from_block: int) -> str:
     # A dropped /settle response must never prompt a second payment. Look for
     # this exact authorization in the bounded interval after the saved intent.
     head = await proof.rpc(
         http, proof.BASE, "eth_getBlockByNumber", ["finalized", False]
     )
-    high = min(rec.from_block + 512, int(head["number"], 16))
-    if high < rec.from_block:
+    high = min(from_block + 512, int(head["number"], 16))
+    if high < from_block:
         raise proof.Pending("Waiting for finality")
     topics = [
         "0x" + keccak(b"AuthorizationUsed(address,bytes32)").hex(),
-        "0x" + proof.word(rec.order.payer).hex(),
-        rec.order.nonce(),
+        "0x" + proof.word(order.payer).hex(),
+        order.nonce(),
     ]
     logs = await proof.rpc(
         http,
@@ -150,7 +150,7 @@ async def locate(http: httpx.AsyncClient, rec: Record) -> str:
         [
             {
                 "address": BASE_USDC,
-                "fromBlock": hex(rec.from_block),
+                "fromBlock": hex(from_block),
                 "toBlock": hex(high),
                 "topics": topics,
             }
@@ -165,7 +165,7 @@ async def locate(http: httpx.AsyncClient, rec: Record) -> str:
 async def verified(http: httpx.AsyncClient, rec: Record) -> Record:
     rec.report.validate_delivery(rec.order.question, rec.digest)
     if not rec.confirmed:
-        tx = rec.transaction or await locate(http, rec)
+        tx = rec.transaction or await locate(http, rec.order, rec.from_block)
         receipt = await proof.base_receipt(http, tx)
         proof.payment(
             receipt,

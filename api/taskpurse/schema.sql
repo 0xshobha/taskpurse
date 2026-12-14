@@ -61,3 +61,11 @@ CREATE TABLE IF NOT EXISTS lookup_challenges(
  job uuid NOT NULL REFERENCES research_orders(id),
  deadline timestamptz NOT NULL DEFAULT clock_timestamp()+interval '3 minutes'
 );
+CREATE TABLE IF NOT EXISTS deliveries(
+ purse uuid NOT NULL REFERENCES purses(id),
+ job uuid NOT NULL,
+ digest text NOT NULL,
+ report jsonb NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(purse,job)
+);

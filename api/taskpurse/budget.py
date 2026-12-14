@@ -92,6 +92,9 @@ class Job(BaseModel):
     mint: str | None = None
     surplus_micro: Money = 0
     payment_nonce: str | None = None
+    payment_start_block: int | None = None
+    payment_valid_after: int | None = None
+    payment_valid_before: int | None = None
     settlement: str | None = None
     digest: str | None = None
 
