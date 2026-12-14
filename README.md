@@ -1,24 +1,42 @@
 # TaskPurse
 
-Give a research agent a spending limit. Let it show what it can learn for free before paying for more.
+TaskPurse lets research teams give an agent a USDC budget on Stellar. If the connection drops after payment, it should recover the answer from the same order.
 
-Nightshift, the first agent, answers a specific question. When USDC leaves a Blend pool on Stellar, how much of the change can we explain from the ledger? In Fixed V2 ledger [65,934,719](https://stellar.expert/explorer/public/ledger/65934719), fifteen withdrawals came from a single position. Counting recipients would be a poor way to estimate how many lenders left. Follow the next 16 ledgers. The same position accounted for 34 of 35 withdrawals, totaling 666,447.4288301 USDC. [The remaining withdrawal](https://horizon.stellar.org/transactions/90d5f8c0c0eeb3152d8fe123ef23fbb40758ccc69180b0c92c35e200627849cb/effects?limit=200) was just 0.09 USDC.
+**[Replay a real testnet job](http://127.0.0.1:3032/run)** after starting the app. Two jobs competed for one budget. Nightshift, the research agent, followed a Blend YieldBlox position across 32 Stellar ledgers. After two withdrawals in the first eight, it found [one more for 1.0804561 USDC](https://horizon.stellar.org/transactions/ba4547d022cfb15a41e419998e9b099ac362933bda8355f7281548d9352353a1/effects?limit=200) at ledger 65,943,651. A position can serve many people.
 
-## Try it locally
+## Run locally
 
-Use Linux or WSL, Bash 5, Docker Compose v2, Node 22, pnpm 10, uv with Python 3.13 and curl. Public data requires internet access. No wallet, API key or account is required.
+Use Linux or WSL, Bash 5, Docker Compose v2, Node 22, pnpm 10, uv with Python 3.13 and curl. Public data requires internet access. You can verify the run without a wallet, account, operator database or API key.
 
 ```sh
 ./demo
 ```
 
-The launcher installs locked packages, starts a private PostgreSQL instance, applies the schema, builds the site and starts both servers on loopback. Use Ctrl+C to stop the servers. Run `docker compose stop db` to stop PostgreSQL while keeping its volume. The local database trusts connections through the project’s private Unix socket. Keep the checkout private to your OS user.
+The launcher installs locked packages, starts PostgreSQL, applies the schema, builds the site and starts both servers on loopback. Open [the recorded run](http://127.0.0.1:3032/run). Allow up to two minutes for a cold read. Use Ctrl+C to stop the servers, then `docker compose stop db` to stop PostgreSQL without deleting the volume. The database trusts connections through a private Unix socket. Keep the checkout private to your OS user.
 
-1. Open [Nightshift](http://127.0.0.1:3032/research). The first answer should show a 1,420,392.1990158 USDC drop and 15 withdrawals from one position. Click **Follow this position** and **Save research brief** for the breakdown and links to all 35 follow-up withdrawals. In the separate [YieldBlox case](http://127.0.0.1:3032/research?case=repeat), click **Follow this position**. Expect another [1.0804561 USDC withdrawal](https://horizon.stellar.org/transactions/ba4547d022cfb15a41e419998e9b099ac362933bda8355f7281548d9352353a1/effects?limit=200) in ledger 65,943,651. Choose **Export timeline** to check the position across all three pages. You can also read a custom range of up to eight ledgers. The end is exclusive. An unavailable source leaves the answer unresolved.
-2. [Compare two research jobs](http://127.0.0.1:3032/#budget). Compare the defaults, then give YieldBlox first priority and compare again. With the default 1.30 on Stellar and 0.10 on Base, the first job needs 0.50 from Stellar plus the current forwarding fee. If the fee fits the 0.06 cap, both jobs fit with the reserve set to zero. Protect 0.40 and only the first fits. Estimates use a live Circle sandbox quote when forwarding is needed. Last preview uses this browser’s cookie.
-3. Optionally, [check a recent transfer](http://127.0.0.1:3032/verify) with a public Stellar Testnet CCTP burn hash for Base Sepolia. A match requires a finalized mint. The RPC must still retain the source transaction. One external example checked on December 14, 2026 went from [Stellar Testnet](https://horizon-testnet.stellar.org/transactions/73c3f64e9581fac7cf7539d89866ac2d1f3611932242585f85a6e0bf18282233) to [Base Sepolia](https://sepolia.basescan.org/tx/0x83d46ed3ee676716715cc410e26b18ce4ecb5849cceb3a82a4004db61ba0369e). Copy `73c3f64e9581fac7cf7539d89866ac2d1f3611932242585f85a6e0bf18282233` to replay the read while history is available. This transfer was unrelated to TaskPurse.
-4. Open [Verify](http://127.0.0.1:3032/verify) and press **Check treasury**. Compare the code hash, gross spending, reserve rule and actual USDC balance. This check is independent of the sample transfer.
-5. Open the [developer guide](http://127.0.0.1:3032/developers) or the [OpenAPI document](http://127.0.0.1:3032/api/openapi.json).
+## Follow the money
+
+On December 14, 2026 the operator funded the fixed treasury with 1.10 test USDC. It protected 0.40 and capped total spending at 0.66. The agent prioritized YieldBlox. The Fixed V2 job exceeded the remaining allowance and the planner declined it before a second dispatch.
+
+| Public record | What to check |
+| --- | --- |
+| [Stellar deposit](https://horizon-testnet.stellar.org/transactions/8f2151bd9c4f14c10cd3df33bb3411e462c3187fdc2ac37e95ea41fae7ed845d) | The owner transferred 1.10 test USDC to the Soroban treasury. |
+| [Stellar dispatch](https://horizon-testnet.stellar.org/transactions/d4edaed00f7b72fe576e5f3f6ded637c2def17e625289d8dd2ca8611c8bc5326) | The agent sent 0.652273 and left **0.447727** in the treasury. |
+| [Base Sepolia mint](https://sepolia.basescan.org/tx/0x47717776ffd1677974d97e9a67b315c10f4b5c2bedf10716d0c77b58cbdd0720) | Circle CCTP credited 0.60 after a 0.052273 forwarding fee. |
+| [Base Sepolia payment](https://sepolia.basescan.org/tx/0x17e2f00da6d9deb2f6191640a840d7774f676511722a962d58670473f7c91d49) | The buyer spent that 0.60 once through x402. Its authorization nonce binds the job, question, parties, network, token, service and price. |
+
+The forwarding fee is part of the 0.652273 debit. The dispatch separately cost 0.0058026 test XLM. The [replay API](http://127.0.0.1:3032/api/v1/run) verifies the signed Stellar operations, checks six contract events against the transaction result and reconciles Circle’s message with the finalized mint and payment. It requires Stellar Testnet history, Circle and Base Sepolia. A missing record leaves verification unresolved.
+
+The operator ran both sides of this test. The research data is public. The service charged for a saved timeline with authenticated retrieval. This is a first-party test of payment and recovery. No outside customer paid for the report.
+
+**Recovery was verified locally.** We restarted the seller with settlement disabled. A fresh buyer process authenticated, retrieved the original order and checked it against all 32 ledgers. The database held one dispatch, one seller order and one matching delivery. Public receipts prove the payment. The [research endpoint](http://127.0.0.1:3032/api/v1/run/research) compares a reconstruction with the locally recorded content hash. Choose **Save public research brief** for the evidence links and exact inputs.
+
+## Try the other paths
+
+- **[Free investigation](http://127.0.0.1:3032/research)**. In Fixed V2, [ledger 65,934,719](https://stellar.expert/explorer/public/ledger/65934719) shows 15 withdrawals from one position. Choose **Follow this position** to trace 16 more ledgers. That position made 34 of 35 withdrawals, totaling 666,447.4288301 USDC. [The other withdrawal](https://horizon.stellar.org/transactions/90d5f8c0c0eeb3152d8fe123ef23fbb40758ccc69180b0c92c35e200627849cb/effects?limit=200) was 0.09 USDC. Choose **Save research brief** for sources.
+- **[Budget preview](http://127.0.0.1:3032/#budget)**. This separate example isolates the reserve rule. Start with 1.30 on Stellar, 0.10 on Base and two jobs at 0.60 each. Set the reserve to zero. Both fit if the current forwarding fees stay within the limits. Protect 0.40 and only the first fits. Switch priority to choose which one. A preview cannot move funds.
+- **[Live checks](http://127.0.0.1:3032/verify)**. Choose **Check treasury** to inspect the current balance and allowance. You can also check a recent Stellar Testnet burn for Base Sepolia while the RPC retains it. The historical replay works independently of the live contract state.
+- **[Developer guide](http://127.0.0.1:3032/developers)** and **[OpenAPI](http://127.0.0.1:3032/api/openapi.json)** describe public requests, units and errors.
 
 ## Connect a research agent
 
@@ -33,28 +51,35 @@ Ask your agent to check YieldBlox from 65,943,628 for eight ledgers, then follow
 - `taskpurse_check_pool` takes `pool` (fixed or yieldblox), `start` and `count` (1–8). An unexplained transaction prevents confident attribution.
 - `taskpurse_follow_position` also takes `follow` (1–32). It requires a single baseline withdrawal position. It reports gross withdrawals after that baseline. The result includes a reproducible SHA-256 of the full timeline with only local read times excluded.
 
-The direct client can reconstruct the research for free. A saved order and authenticated redelivery belong to the separate operator workflow.
+For the recorded question, the timeline content SHA-256 was `0d85fb80661a6676e63d9f0a3a6f238d2bcd77629d64cf5cf2e4e8623a2243dc`. The timeline includes the question, position, matches and pages. The [hash function](api/taskpurse/follow.py) omits local read times and retains ledger close times.
 
 ## What runs
 
 ```mermaid
-flowchart LR
-    Browser --> Next[Next.js]
-    Next --> API[FastAPI]
-    API --> Research[Pool accounting]
-    Research --> Sources[Stellar archive and Horizon]
+flowchart TB
+    Web[Next.js] --> API[FastAPI]
+    API --> Engine[Nightshift]
+    MCP[Read-only MCP tools] --> Engine
+    Engine --> Sources[Stellar archive and Horizon]
     API --> Preview[Budget preview]
-    Preview --> Fees[Circle sandbox]
+    Preview --> Fees[Circle sandbox quotes]
     Preview --> DB[(PostgreSQL)]
-    API --> Verify[Transfer checker]
-    Verify --> Records[Stellar Testnet, Circle Iris, Base Sepolia]
-    API --> Treasury[Deployment verifier]
-    Treasury --> Stellar[Stellar Testnet RPC and Horizon]
+    API --> Replay[Run and treasury checks]
+    Replay --> Records[Stellar Testnet, Circle Iris, Base Sepolia]
+    Operator[Local operator CLI] --> DB
+    Operator --> Treasury[Fixed Soroban treasury]
+    Treasury --> CCTP[Circle CCTP]
+    CCTP --> Buyer[Base Sepolia buyer]
+    Operator --> Buyer
+    Buyer -->|x402 order or authenticated lookup| Seller[Local research seller]
+    Seller --> Engine
+    Seller --> DB
+    Seller -->|Settlement only| Facilitator[x402 facilitator]
 ```
 
-The research engine is deterministic. It compares contract events with the pool’s USDC balance changes, preserves seven decimal places and flags unexplained movements. Accounting for pool cash does not establish the motive for a transfer. Public results can be cached in memory for 15 minutes.
+Nightshift is deterministic. It compares contract events with pool balance changes, preserves seven decimal places and flags unexplained movements. Accounting for cash cannot establish motive. The app can cache public ledger reads for 15 minutes.
 
-The browser cannot sign or send funds. Preview balances and task prices are user inputs. There is no spending worker for previews. The separate [Soroban treasury](treasury/src/lib.rs) enforces a fixed recipient, limits, a floor, expiration and revocation. Its local tests use a stand-in messenger. The transfer checker reads public transactions independently of that contract. The [operator guide](docs/operator.md) covers the separate first-party seller, unsigned preflight and opt-in testnet flow.
+Only the [operator workflow](docs/operator.md) can sign. It stores each intent before submission and waits for a matching finalized credit before payment. A timeout leaves the original order pending. The [treasury](treasury/src/lib.rs) enforces the recipient, spending limits, protected balance, expiration and revocation. Local contract tests use a stand-in messenger.
 
 ## Stellar Testnet deployment
 
@@ -62,7 +87,7 @@ The [fixed treasury](https://stellar.expert/explorer/testnet/contract/CBJTRQ6FEF
 
 - Contract `CBJTRQ6FEFLZGJA5ORV5QEJLZD4TG5W7ZAXHGYISEMAX2UG5LAYL5CZG`
 - Wasm SHA-256 `3beb841e82fe9292b2e3df82d06fb6aa87f4d5191ae4487999cdafc9e27b830a`
-- The [public check](http://127.0.0.1:3032/api/v1/treasury) recomputes the deployment transaction and address, compares its constructor and code to the live contract, and reads the token balance and messenger allowance. A deployment alone establishes no purchase.
+- The [current-state check](http://127.0.0.1:3032/api/v1/treasury) recomputes the deployment transaction and address, compares its constructor and code to the live contract, and reads the token balance and messenger allowance.
 
 ## Treasury controls
 
@@ -86,7 +111,7 @@ Run from the project root. Database checks require the local database. Browser c
 ./treasury/build
 ```
 
-Set `REFERENCE_BURN` to a retained 64-character Stellar Testnet burn hash to include the external transfer checks. Set `WEBGL=1` for the extra Chromium rendering check. The contract build uses Stellar CLI 30 and the Rust `wasm32v1-none` target. For a different host set `TASKPURSE_ORIGIN` and `TASKPURSE_API` before building the web app. The local launcher assumes the default loopback addresses.
+Set `REFERENCE_BURN=d4edaed00f7b72fe576e5f3f6ded637c2def17e625289d8dd2ca8611c8bc5326` to include the generic transfer checks while the Stellar Testnet RPC retains this burn. Set `WEBGL=1` for the extra Chromium rendering check. The contract build uses Stellar CLI 30 and the Rust `wasm32v1-none` target. For a different host set `TASKPURSE_ORIGIN` and `TASKPURSE_API` before building the web app. The local launcher assumes the default loopback addresses.
 
 ## Dependencies
 
