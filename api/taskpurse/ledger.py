@@ -41,6 +41,7 @@ def amount(v: Json) -> int:
         isinstance(raw, str) and re.fullmatch(r"[0-9]{1,39}", raw),
         "Invalid USDC quantity",
     )
+    require(int(raw) < 2**127, "Invalid signed i128")
     return int(raw)
 
 
@@ -59,6 +60,8 @@ class Movement(BaseModel):
     tx: str
     ledger: int
     entries: list[Entry]
+    gross_in: str
+    gross_out: str
     transfers: str
     cash_delta: str
     residual: str
@@ -160,6 +163,8 @@ class Accounting:
     values: Counter[str] = field(default_factory=Counter)
     initial: int | None = None
     current: int | None = None
+    inflow: int = 0
+    outflow: int = 0
     difference: int = 0
     unassigned: int = 0
     unmatched: int = 0
@@ -167,7 +172,7 @@ class Accounting:
 
     def transaction(self, pool: str, seq: int, tx: str, ops: list[Json]) -> None:
         entries: list[Entry] = []
-        predicted = transfers = 0
+        predicted = incoming = outgoing = 0
         first = last = None
         for op in ops:
             change = cash_change(op["changes"], pool)
@@ -205,8 +210,10 @@ class Accounting:
                         "Invalid transfer",
                     )
                     raw = amount(data)
-                    transfers += raw * ((receiver == pool) - (sender == pool))
+                    if receiver == pool and sender != pool:
+                        incoming += raw
                     if sender == pool and receiver != pool and raw:
+                        outgoing += raw
                         self.sent_to.add(receiver)
                     continue
                 position = None
@@ -253,11 +260,16 @@ class Accounting:
                     Entry(action=name, position=position, amount=money(signed))
                 )
         observed = 0 if first is None or last is None else last - first
+        transfers = incoming - outgoing
+        self.inflow += incoming
+        self.outflow += outgoing
         require(transfers == observed, "Transfers and account changes disagree")
-        if not entries and not transfers and first is None:
+        if not entries and not incoming and not outgoing and first is None:
             return
         residual = observed - predicted
-        self.unmatched += int(residual != 0)
+        self.unmatched += int(
+            residual != 0 or (not entries and (incoming > 0 or outgoing > 0))
+        )
         self.difference += observed
         self.unassigned += residual
         self.moves.append(
@@ -265,6 +277,8 @@ class Accounting:
                 tx=tx,
                 ledger=seq,
                 entries=entries,
+                gross_in=money(incoming),
+                gross_out=money(outgoing),
                 transfers=money(transfers),
                 cash_delta=money(observed),
                 residual=money(residual),
@@ -353,16 +367,18 @@ class Accounting:
             )
         elif count and count > n:
             finding = f"{count} withdrawals came from {n} position{'s' if n != 1 else ''}. Addresses alone cannot tell us how many people left."
-        elif (
-            len(groups) > 1
-            and any(v < 0 for v in self.values.values())
-            and any(v > 0 for v in self.values.values())
-        ):
+        elif self.inflow and self.outflow:
             finding = (
                 "Cash moved both ways"
                 + (" in one transaction." if len(self.moves) == 1 else ".")
                 + " The net change alone hides that activity."
             )
+        elif (
+            len(groups) > 1
+            and any(v < 0 for v in self.values.values())
+            and any(v > 0 for v in self.values.values())
+        ):
+            finding = "Opposing pool actions settled together. Only the net amount is reflected in pool cash."
         elif len(groups) == 1 and groups[0].action == "repay":
             finding = "Repayment explains the increase. This ledger evidence shows no new supply."
         elif groups:

@@ -157,6 +157,10 @@ export interface components {
             ledger: number;
             /** Entries */
             entries: components["schemas"]["Entry"][];
+            /** Gross In */
+            gross_in: string;
+            /** Gross Out */
+            gross_out: string;
             /** Transfers */
             transfers: string;
             /** Cash Delta */

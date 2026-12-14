@@ -261,3 +261,45 @@ async def test_external_archive(start, net, positions, recipients):
             recipients,
         )
         assert r.status == "reconciled"
+
+
+def test_equal_cash_movements_without_explanation_need_review():
+    a = Accounting()
+    a.transaction(
+        pool,
+        1,
+        "abc",
+        [
+            {
+                "changes": [],
+                "events": [
+                    op("supply", 20)["events"][1],
+                    op("withdraw", -20)["events"][1],
+                ],
+            }
+        ],
+    )
+    r = a.result("fixed", [header(1)])
+    assert r.status == "unexplained"
+    assert r.movements[0].gross_in == r.movements[0].gross_out == "0.0000020"
+
+
+def test_actions_can_net_without_transfers():
+    a = Accounting()
+    a.transaction(
+        pool,
+        1,
+        "abc",
+        [
+            {
+                "changes": [],
+                "events": [
+                    op("supply", 20)["events"][0],
+                    op("withdraw", -20)["events"][0],
+                ],
+            }
+        ],
+    )
+    r = a.result("fixed", [header(1)])
+    assert r.status == "reconciled" and "Cash moved both ways" not in r.finding
+    assert r.movements[0].gross_in == r.movements[0].gross_out == "0.0000000"

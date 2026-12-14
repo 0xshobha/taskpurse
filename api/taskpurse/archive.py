@@ -40,6 +40,10 @@ async def page(client: httpx.AsyncClient, seq: int, limit: int) -> list[Json]:
 
 
 async def read(client: httpx.AsyncClient, pool: Pool, start: int, end: int) -> Result:
+    require(
+        1 <= start < end <= 4294967295 and end - start <= MAX_WINDOW,
+        "Invalid ledger range",
+    )
     accounting = Accounting()
     headers = []
     seq = start
