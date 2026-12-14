@@ -49,6 +49,7 @@ test("verify a public transfer in a narrow viewport", async ({ page }) => {
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(320);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
   if (process.env.EVIDENCE)
     await page.screenshot({
       path: process.env.EVIDENCE + "/check-320.png",

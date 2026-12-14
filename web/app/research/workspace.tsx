@@ -20,12 +20,27 @@ type Models = components["schemas"];
 type Result = Models["Result"];
 type Estimate = Models["Estimate"];
 type Comparison = Models["Comparison"];
-const cases = [
+const cases: {
+  id: string;
+  title: string;
+  start: number;
+  date: string;
+  pool?: Result["pool"];
+  width?: number;
+}[] = [
   {
     id: "exits",
     title: "Did 15 withdrawals mean 15 lenders left?",
     start: 65934719,
     date: "11 Dec · 04:54 UTC",
+  },
+  {
+    id: "repeat",
+    title: "Did both withdrawals come from one position?",
+    pool: "yieldblox",
+    start: 65943628,
+    width: 8,
+    date: "YieldBlox · 11 Dec · 17:16 UTC",
   },
   {
     id: "inflow",
@@ -42,9 +57,9 @@ const cases = [
 ];
 type Job = { pool: Result["pool"]; start: number; end: number; title: string };
 const newJob = (c: (typeof cases)[number]): Job => ({
-  pool: "fixed",
+  pool: c.pool ?? "fixed",
   start: c.start,
-  end: c.start + 1,
+  end: c.start + (c.width ?? 1),
   title: c.title,
 });
 const pools = { fixed: "Blend Fixed V2", yieldblox: "Blend YieldBlox V2" };
@@ -76,6 +91,135 @@ function LinkOut({
       {children}
       <ArrowUpRight size={14} />
     </a>
+  );
+}
+
+function Follow({ baseline }: { baseline: Result }) {
+  const [data, set] = useState<Models["Timeline"]>();
+  const [busy, pending] = useState(false);
+  const [error, fail] = useState("");
+  const { pool, start, end } = baseline;
+  async function run() {
+    fail("");
+    pending(true);
+    try {
+      const res = await fetch("/api/v1/follow", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pool, start, end, follow: 16 }),
+      });
+      const result = await res.json();
+      if (!res.ok)
+        throw new Error(
+          typeof result.detail === "string"
+            ? result.detail
+            : "Follow-up unavailable. Retry.",
+        );
+      if (
+        result.pages[0].headers.at(-1)?.hash !== baseline.headers.at(-1)?.hash
+      )
+        throw new Error("The starting records changed. Reload this interval.");
+      set(result);
+    } catch (e) {
+      fail(
+        e instanceof Error
+          ? e.message
+          : "Unable to read the next ledgers. Try again.",
+      );
+    } finally {
+      pending(false);
+    }
+  }
+  return (
+    <section className="follow">
+      <h3>Did this position withdraw again?</h3>
+      {!data && (
+        <>
+          <p>
+            Check the next 16 ledgers for the same position. Both eight-ledger
+            reads are free.
+          </p>
+          <button
+            type="button"
+            className="outline"
+            disabled={busy}
+            onClick={run}
+          >
+            {busy
+              ? "Checking both intervals…"
+              : error
+                ? "Retry follow-up"
+                : "Follow this position"}{" "}
+            <ArrowRight size={15} />
+          </button>
+        </>
+      )}
+      <div role="status" aria-busy={busy}>
+        {error && <p className="error">{error}</p>}
+        {data && (
+          <>
+            <p>
+              <strong>
+                {data.matches.length
+                  ? "Yes. It withdrew in follow-up ledger " +
+                    (data.matches[0].ledger - end + 1) +
+                    " of 16."
+                  : "No further withdrawal by this position in the next 16 ledgers."}
+              </strong>
+            </p>
+            <div className="track" aria-label="Next 16 ledgers">
+              {data.pages
+                .slice(1)
+                .flatMap((p) => p.headers)
+                .map((h) => {
+                  const found = data.matches.some(
+                    (m) => m.ledger === h.sequence,
+                  );
+                  return (
+                    <span
+                      className={found ? "repeat" : ""}
+                      key={h.sequence}
+                      title={
+                        "Ledger " +
+                        h.sequence +
+                        (found ? " · Withdrawal" : " · No repeat withdrawal")
+                      }
+                    />
+                  );
+                })}
+            </div>
+            <p className="note">
+              Ledgers {end}–{end + 15} · {short(data.position)} ·{" "}
+              {data.matches.length} repeat{" "}
+              {data.matches.length === 1 ? "withdrawal" : "withdrawals"} · 0
+              USDC spent
+            </p>
+            {data.matches.map((m, i) => (
+              <div className="row" key={i}>
+                <LinkOut
+                  href={"https://horizon.stellar.org/transactions/" + m.tx}
+                >
+                  Ledger {m.ledger}
+                </LinkOut>
+                <strong>{units(m.amount)} USDC</strong>
+              </div>
+            ))}
+            <a
+              className="out"
+              download={
+                "timeline-" + pool + "-" + start + "-" + (end + 16) + ".json"
+              }
+              href={
+                "data:application/json;charset=utf-8," +
+                encodeURIComponent(JSON.stringify(data, null, 2))
+              }
+            >
+              Export timeline <FileDown size={15} />
+            </a>
+          </>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -173,6 +317,9 @@ function Report({ r }: { r: Result }) {
           </p>
         </div>
       </div>
+      {r.status === "reconciled" && r.withdrawal_positions === 1 && (
+        <Follow baseline={r} />
+      )}
       <div className="sources">
         <LinkOut href={"https://horizon.stellar.org/ledgers/" + r.start}>
           Horizon ledger

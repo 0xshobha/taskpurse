@@ -124,6 +124,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/follow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Follow
+         * @description Check up to sixteen more ledgers for repeat withdrawals. Free, no signing.
+         */
+        post: operations["follow_v1_follow_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -251,6 +271,20 @@ export interface components {
             /** Max Fee Bps */
             max_fee_bps: number;
         };
+        /** Investigation */
+        Investigation: {
+            /**
+             * Pool
+             * @enum {string}
+             */
+            pool: "fixed" | "yieldblox";
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+            /** Follow */
+            follow: number;
+        };
         /** Movement */
         Movement: {
             /** Tx */
@@ -316,6 +350,15 @@ export interface components {
             /** Decisions */
             decisions: components["schemas"]["Choice"][];
         };
+        /** Repeat */
+        Repeat: {
+            /** Ledger */
+            ledger: number;
+            /** Tx */
+            tx: string;
+            /** Amount */
+            amount: string;
+        };
         /** Result */
         Result: {
             /**
@@ -379,6 +422,16 @@ export interface components {
             decision: "free" | "review";
             /** Finding */
             finding: string;
+        };
+        /** Timeline */
+        Timeline: {
+            question: components["schemas"]["Investigation"];
+            /** Position */
+            position: string;
+            /** Matches */
+            matches: components["schemas"]["Repeat"][];
+            /** Pages */
+            pages: components["schemas"]["Result"][];
         };
         /** Totals */
         Totals: {
@@ -602,6 +655,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Transfer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    follow_v1_follow_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Investigation"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Timeline"];
                 };
             };
             /** @description Validation Error */

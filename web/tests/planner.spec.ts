@@ -57,3 +57,11 @@ test("WebGL and non-WebGL paths stay usable", async ({ page }) => {
   await page.getByRole("link", { name: "Run free research" }).click();
   await expect(page.locator(".net")).toBeVisible();
 });
+
+test("display an uncapped shortfall before fees", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto("/");
+  await page.getByLabel("Price per job").fill("1.8");
+  await expect(page.getByText("1.1 USDC short")).toBeVisible();
+  await expect(page.getByText("Preview only · No funds move")).toBeVisible();
+});

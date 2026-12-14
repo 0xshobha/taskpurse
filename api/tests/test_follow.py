@@ -1,0 +1,56 @@
+import os
+
+import httpx
+import pytest
+from test_research import change, header, op, pool
+
+from taskpurse.archive import Archive
+from taskpurse.follow import Investigation, investigate, join
+from taskpurse.ledger import Accounting, Gap
+
+
+def mini(follow=16):
+    q = Investigation(pool="fixed", start=1, end=2, follow=follow)
+    b = Accounting()
+    b.transaction(pool, 1, "a" * 64, [op("withdraw", -5)])
+    pages = [b.result("fixed", [header(1)])]
+    for i in range(2, 2 + follow, 8):
+        book = Accounting()
+        end = min(i + 8, 2 + follow)
+        if end == 2 + follow:
+            one = op("withdraw", -3)
+            one["changes"] = [change("state", 95), change("updated", 92)]
+            book.transaction(pool, end - 1, "b" * 64, [one])
+        pages.append(book.result("fixed", [header(k) for k in range(i, end)]))
+    return q, pages
+
+
+def test_timeline_requires_consistent_pages_and_position():
+    q, p = mini()
+    t = join(q, p)
+    assert len(t.matches) == 1 and t.matches[0].ledger == 17
+    t.validate_delivery(q, t.digest())
+    with pytest.raises(Gap):
+        join(q, p[:-1])
+    p[-1].movements[0].entries[0].position = "other"
+    assert not join(q, p).matches
+    p[-1].cash_before = "0.0000001"
+    with pytest.raises(Gap):
+        join(q, p)
+    p[-1].headers[0].previous = "invalid"
+    with pytest.raises(Gap, match="ledger chain"):
+        join(q, p)
+
+
+@pytest.mark.skipif(os.getenv("PUBLIC_READS") != "1", reason="public archive opt-in")
+async def test_yieldblox_repeat():
+    q = Investigation(pool="yieldblox", start=65943628, end=65943636, follow=16)
+    async with httpx.AsyncClient(timeout=15) as h:
+        result = await investigate(Archive(), h, q)
+    assert [p.cash_delta for p in result.pages] == [
+        "-3.2415980",
+        "0.0000000",
+        "-1.0804561",
+    ]
+    assert len(result.matches) == 1 and result.matches[0].ledger == 65943651
+    result.validate_delivery(q, result.digest())

@@ -56,3 +56,30 @@ test("unavailable source blocks results until retry", async ({ page }) => {
   await page.getByRole("button", { name: "Read ledgers" }).click();
   await expect(page.getByText("Range checked")).toBeVisible();
 });
+
+test("follow the same YieldBlox position across both pages", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 920 });
+  await page.goto("/research?case=repeat");
+  await expect(page.locator(".net")).toContainText("−3.241598");
+  await page.getByRole("button", { name: "Follow this position" }).click();
+  await expect(
+    page.getByText("Yes. It withdrew in follow-up ledger 16 of 16."),
+  ).toBeVisible();
+  await expect(page.locator(".track .repeat")).toHaveCount(1);
+  await expect(
+    page.getByRole("link", { name: "Ledger 65943651" }),
+  ).toHaveAttribute("href", /ba4547d022cf/);
+  await expect(page.locator(".follow")).toContainText("−1.0804561 USDC");
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  if (process.env.EVIDENCE) {
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    await page.screenshot({
+      path: process.env.EVIDENCE + "/repeat-390.png",
+      fullPage: true,
+    });
+  }
+});

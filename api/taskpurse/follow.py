@@ -1,0 +1,155 @@
+"""Follow a withdrawal position across contiguous, independently checked pages."""
+
+import asyncio
+import hashlib
+import json
+
+import httpx
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from .archive import MAX_WINDOW, Archive, Offline
+from .ledger import POOLS, USDC, Gap, Pool, Result, require
+
+router = APIRouter(prefix="/v1")
+
+
+class Investigation(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    pool: Pool
+    start: int = Field(strict=True, ge=1)
+    end: int = Field(strict=True)
+    follow: int = Field(strict=True, ge=1, le=32)
+
+    @model_validator(mode="after")
+    def bounds(self) -> "Investigation":
+        if not (
+            0 < self.end - self.start <= MAX_WINDOW
+            and self.end + self.follow <= 4294967295
+        ):
+            raise ValueError("Invalid baseline or follow-up range")
+        return self
+
+    def scope(self) -> str:
+        return f"repeat:v1:{self.pool}:{self.start}:{self.end}:{self.follow}"
+
+
+class Repeat(BaseModel):
+    ledger: int
+    tx: str
+    amount: str
+
+
+class Timeline(BaseModel):
+    question: Investigation
+    position: str
+    matches: list[Repeat]
+    pages: list[Result]
+
+    def digest(self) -> str:
+        return hashlib.sha256(
+            json.dumps(
+                self.model_dump(mode="json"), sort_keys=True, separators=(",", ":")
+            ).encode()
+        ).hexdigest()
+
+    def validate_delivery(self, expected: Investigation, digest: str) -> None:
+        require(
+            self.question == expected and self.digest() == digest,
+            "Wrong report or digest",
+        )
+        require(self == join(expected, self.pages), "Inconsistent timeline")
+
+
+def withdrawals(page: Result) -> list[tuple[str, Repeat]]:
+    return [
+        (e.position, Repeat(ledger=m.ledger, tx=m.tx, amount=e.amount))
+        for m in page.movements
+        for e in m.entries
+        if e.action in ("withdraw", "withdraw_collateral") and e.position
+    ]
+
+
+def join(q: Investigation, pages: list[Result]) -> Timeline:
+    require(
+        len(pages) == 1 + (q.follow + MAX_WINDOW - 1) // MAX_WINDOW,
+        "Incomplete follow-up",
+    )
+    cash = previous = None
+    seen: set[str] = set()
+    cursor = q.start
+    for number, p in enumerate(pages):
+        stop = min(cursor + MAX_WINDOW, q.end + q.follow) if number else q.end
+        require(
+            p.pool == q.pool
+            and p.asset == USDC
+            and p.contract == POOLS[q.pool]
+            and p.start == cursor
+            and p.end == stop
+            and len(p.headers) == stop - cursor
+            and p.status != "unexplained"
+            and not p.unmatched_transactions,
+            "The interval has missing or unexplained movements",
+        )
+        for h in p.headers:
+            require(
+                cursor == h.sequence and (previous is None or h.previous == previous),
+                "Inconsistent ledger chain",
+            )
+            previous = h.hash
+            cursor += 1
+        for m in p.movements:
+            require(
+                m.tx not in seen and p.start <= m.ledger < p.end, "Unexpected movement"
+            )
+            seen.add(m.tx)
+        if p.cash_before is not None:
+            require(cash is None or cash == p.cash_before, "Cash changed between pages")
+            cash = p.cash_after
+    positions = {pos for pos, _ in withdrawals(pages[0])}
+    require(len(positions) == 1, "Start with a single withdrawal position")
+    (target,) = positions
+    return Timeline(
+        question=q,
+        position=target,
+        pages=pages,
+        matches=[
+            event for p in pages[1:] for pos, event in withdrawals(p) if pos == target
+        ],
+    )
+
+
+async def investigate(
+    archive: Archive, http: httpx.AsyncClient, q: Investigation
+) -> Timeline:
+    base = await archive.get(http, q.pool, q.start, q.end)
+    require(
+        base.status == "reconciled" and len({pos for pos, _ in withdrawals(base)}) == 1,
+        "Start with a single reconciled withdrawal position",
+    )
+    pages = [base]
+    for i in range(q.end, q.end + q.follow, MAX_WINDOW):
+        pages.append(
+            await archive.get(http, q.pool, i, min(q.end + q.follow, i + MAX_WINDOW))
+        )
+    return join(q, pages)
+
+
+@router.post("/follow")
+async def follow(request: Request, question: Investigation) -> Timeline:
+    """Check up to sixteen more ledgers for repeat withdrawals. Free, no signing."""
+    if question.follow > 16:
+        raise HTTPException(
+            422, "Choose at most sixteen follow-up ledgers per free request."
+        )
+    try:
+        async with asyncio.timeout(82):
+            return await investigate(
+                request.app.state.archive, request.app.state.http, question
+            )
+    except Gap as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except (Offline, TimeoutError) as exc:
+        raise HTTPException(
+            503, "Unable to check the entire interval. Retry the same question."
+        ) from exc

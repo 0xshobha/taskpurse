@@ -996,7 +996,8 @@ form {
     gap: 14px;
   }
   .visual figcaption span:last-child {
-    display: none;
+    flex-basis: 100%;
+    justify-content: center;
   }
 }
 @media (max-width: 820px) {
@@ -1188,5 +1189,64 @@ footer a + a {
 @media (max-width: 720px) {
   footer a {
     font-size: 13px;
+  }
+}
+.slider .need {
+  margin-top: 9px;
+}
+.need strong {
+  font-size: 13px;
+  color: #943e16;
+}
+.visual figcaption {
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-left: 6%;
+  margin-right: 5%;
+}
+.visual figcaption span:last-child {
+  font-size: 11px;
+}
+.follow {
+  margin: 22px 0;
+  padding: 20px 0 5px;
+  border-top: 1px solid var(--line);
+}
+.follow h3 {
+  font-size: 20px;
+  letter-spacing: -0.03em;
+}
+.follow p {
+  font-size: 15px;
+  line-height: 1.5;
+  margin: 10px 0 14px;
+}
+.follow .out {
+  margin: 10px 0;
+}
+.track {
+  display: grid;
+  grid-template-columns: repeat(16, 1fr);
+  gap: 4px;
+}
+.track span {
+  height: 18px;
+  border-radius: 2px;
+  background: #dbe3e6;
+}
+.track span.repeat {
+  background: var(--blue);
+}
+@media (max-width: 530px) {
+  .visual figcaption {
+    margin: 6px 0;
+    font-size: 11px;
+  }
+  .follow .row {
+    flex-wrap: wrap;
+  }
+  .visual figcaption span:last-child {
+    width: 100%;
+    justify-content: center;
   }
 }

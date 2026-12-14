@@ -57,11 +57,11 @@ export function Planner() {
   const balance = toNumber(amounts.stellar_micro);
   const reserve = toNumber(amounts.floor_micro);
   const proportion = Math.min(1, reserve / Math.max(1, balance));
-  const job = Math.min(
-    1,
-    Math.max(0, toNumber(amounts.price_micro) - toNumber(amounts.base_micro)) /
-      Math.max(balance, 1),
+  const needed = Math.max(
+    0,
+    toNumber(amounts.price_micro) - toNumber(amounts.base_micro),
   );
+  const job = Math.min(1, needed / Math.max(balance, 1));
   const change = (key: Key, value: string) => {
     reset();
     edit({ ...amounts, [key]: value });
@@ -173,6 +173,14 @@ export function Planner() {
               <span>Example · {micro(balance)} USDC on Stellar</span>
               <b>{micro(free)} available</b>
             </div>
+            <div className="need" aria-live="polite">
+              <span>
+                First job needs {micro(needed)} USDC on Stellar before fees.
+              </span>
+              {needed > free && (
+                <strong>{micro(needed - free)} USDC short</strong>
+              )}
+            </div>
           </div>
         </div>
         <figure className="visual">
@@ -180,13 +188,13 @@ export function Planner() {
           <figcaption>
             <span>
               <i />
-              Job cost
+              Stellar needed before fees
             </span>
             <span>
               <i />
               Reserve stop
             </span>
-            <span>Budget preview</span>
+            <span>Preview only · No funds move</span>
           </figcaption>
         </figure>
       </section>

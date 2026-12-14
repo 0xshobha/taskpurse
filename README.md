@@ -14,9 +14,9 @@ Use Linux or WSL, Bash 5, Docker Compose v2, Node 22, pnpm 10, uv with Python 3.
 
 The launcher installs locked packages, starts a private PostgreSQL instance, applies the schema, builds the site and starts both servers on loopback. Use Ctrl+C to stop the servers. Run `docker compose stop db` to stop PostgreSQL while keeping its volume. The local database trusts connections through the project’s private Unix socket. Keep the checkout private to your OS user.
 
-1. Open [Nightshift](http://127.0.0.1:3032/research). Switch questions, inspect a transaction or read up to eight consecutive ledgers. The end is exclusive. An unavailable source leaves the answer unresolved.
-2. [Compare two research jobs](http://127.0.0.1:3032/#budget). Set the available balances, change the priority and inspect the protected reserve. Estimates use a live Circle sandbox quote when forwarding is needed. Last preview uses this browser’s cookie.
-3. [Check a recent transfer](http://127.0.0.1:3032/verify) with a public Stellar Testnet CCTP burn hash for Base Sepolia. A match requires a finalized mint. The RPC must still retain the source transaction.
+1. Open [Nightshift](http://127.0.0.1:3032/research). The first answer should show a 1,420,392.1990158 USDC drop and 15 withdrawals from one position. Open the YieldBlox investigation and follow the position for another 16 ledgers. You can also read a custom range of up to eight ledgers. The end is exclusive. An unavailable source leaves the answer unresolved.
+2. [Compare two research jobs](http://127.0.0.1:3032/#budget). Compare the defaults, then give YieldBlox first priority and compare again. If the current fee fits the cap, the first job takes the available budget and the second stops at the reserve. Estimates use a live Circle sandbox quote when forwarding is needed. Last preview uses this browser’s cookie.
+3. Optionally, [check a recent transfer](http://127.0.0.1:3032/verify) with a public Stellar Testnet CCTP burn hash for Base Sepolia. A match requires a finalized mint. The RPC must still retain the source transaction.
 4. Open the [developer guide](http://127.0.0.1:3032/developers) or the [OpenAPI document](http://127.0.0.1:3032/api/openapi.json).
 
 ## What runs
