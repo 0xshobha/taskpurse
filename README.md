@@ -1,8 +1,26 @@
 # TaskPurse
 
-TaskPurse lets research teams give an agent a USDC budget on Stellar. If the connection drops after payment, it should recover the answer from the same order.
+Two research jobs compete for one budget. Which one should run, and how do you know it paid the right amount?
 
-**[Replay a real testnet job](http://127.0.0.1:3032/run)** after starting the app. Two jobs competed for one budget. Nightshift, the research agent, followed a Blend YieldBlox position across 32 Stellar ledgers. After two withdrawals in the first eight, it found [one more for 1.0804561 USDC](https://horizon.stellar.org/transactions/ba4547d022cfb15a41e419998e9b099ac362933bda8355f7281548d9352353a1/effects?limit=200) at ledger 65,943,651. A position can serve many people.
+TaskPurse lets a research team cap an agent’s USDC spending on Stellar. The treasury enforces the limit and protects a reserve. Nightshift, our research agent, can recover a paid report after a service restart using the original order.
+
+**One testnet order, end to end.** With 1.10 test USDC in the treasury, the first job cost 0.652273 including the forwarding fee. That left 0.447727 on Stellar and kept the 0.40 reserve intact. The second job exceeded the remaining allowance. We ran both the buyer and the seller.
+
+Nightshift followed a Blend YieldBlox position across 32 public Stellar ledgers. After two withdrawals in the first eight, it found [one more for 1.0804561 USDC](https://horizon.stellar.org/transactions/ba4547d022cfb15a41e419998e9b099ac362933bda8355f7281548d9352353a1/effects?limit=200) at ledger 65,943,651. A position can serve many people.
+
+## Check the transfer first
+
+From this checkout, run the public check with [uv](https://docs.astral.sh/uv/) and Python 3.13. It reads Stellar Testnet, Circle and Base Sepolia. No wallet, database, browser or API key is required.
+
+```sh
+uv --directory api run --frozen --isolated --no-dev python -m taskpurse.check recorded
+```
+
+Look for `status` equal to `confirmed`, an empty `differences` list and a credit of `0.600000`. The job ID comes from checking the dispatch against the recorded Stellar events. This confirms funding. The seller payment and the report each have their own check below.
+
+To try a different expectation, append `--credit-usdc 0.600001`. The same finalized credit should return `exception` with a credit difference of one millionth. Supplying any expectation replaces the example instructions. The command exits with 0 for confirmed credit, 1 for a discrepancy or unsupported operation, 2 for invalid input and 3 for a retryable read.
+
+![The recorded Nightshift transfer. A 0.652273 debit left a 0.60 credit and stayed within the 0.66 limit.](docs/transfer-check.png)
 
 ## Run locally
 
@@ -12,7 +30,7 @@ Use Linux or WSL, Bash 5, Docker Compose v2, Node 22, pnpm 10, uv with Python 3.
 ./demo
 ```
 
-The launcher installs locked packages, starts PostgreSQL, applies the schema, builds the site and starts both servers on loopback. Open [the recorded run](http://127.0.0.1:3032/run). Allow up to two minutes for a cold read. Use Ctrl+C to stop the servers, then `docker compose stop db` to stop PostgreSQL without deleting the volume. The database trusts connections through a private Unix socket. Keep the checkout private to your OS user.
+The launcher installs locked packages, starts PostgreSQL, applies the schema, builds the site and starts both servers on loopback. Open [the recorded run](http://127.0.0.1:3032/run) to reproduce the research and check its payment. For the transfer alone, open [Transfer check](http://127.0.0.1:3032/verify) and choose **Check Nightshift example**. Allow up to two minutes for a cold read. Use Ctrl+C to stop the servers, then `docker compose stop db` to stop PostgreSQL without deleting the volume. The database trusts connections through a private Unix socket. Keep the checkout private to your OS user.
 
 ## Follow the money
 
@@ -31,6 +49,16 @@ The operator ran both sides of this test. The research data is public. The servi
 
 **Recovery was verified locally.** We restarted the seller with settlement disabled. A fresh buyer process authenticated, retrieved the original order and checked it against all 32 ledgers. The database held one dispatch, one seller order and one matching delivery. Public receipts prove the payment. The [research endpoint](http://127.0.0.1:3032/api/v1/run/research) compares a reconstruction with the locally recorded content hash. Choose **Save public research brief** for the evidence links and exact inputs.
 
+## Reconcile your own transfers
+
+Paste a recent Stellar Testnet burn hash or its Stellar Expert or Horizon transaction URL into [Transfer check](http://127.0.0.1:3032/verify). Only the hash goes to the public providers. Add a recipient, exact credit or maximum debit to compare instructions. The debit includes Circle fees. All amounts use test USDC with up to six decimal places.
+
+- **Batch review** accepts up to ten distinct burns. Paste one per line, or use columns `burn,recipient,credit_usdc,max_debit_usdc` separated by commas or tabs. Leave optional cells empty. A repeated burn stops the batch before any lookup.
+- **Retry open rows** rechecks only unresolved reads. A single check can watch a pending transfer for up to three more reads, 30 seconds apart. Stopping, editing the input or leaving the page cancels the watch. No retry signs or sends funds.
+- **JSON and CSV** include the checked instructions and credit status. Only confirmed rows count toward totals. A finalized credit can still differ from the instructions. Seller payment and delivery remain separate.
+
+The API accepts the same fields at `POST /api/v1/transfers/check`. Inspect `status` even when HTTP returns 200. Only the recorded dispatch has a saved event proof for when Stellar RPC history expires. It still requires the Horizon transaction, Circle message and finalized Base receipt.
+
 ## Try the other paths
 
 - **[Free investigation](http://127.0.0.1:3032/research)**. In Fixed V2, [ledger 65,934,719](https://stellar.expert/explorer/public/ledger/65934719) shows 15 withdrawals from one position. Choose **Follow this position** to trace 16 more ledgers. That position made 34 of 35 withdrawals, totaling 666,447.4288301 USDC. [The other withdrawal](https://horizon.stellar.org/transactions/90d5f8c0c0eeb3152d8fe123ef23fbb40758ccc69180b0c92c35e200627849cb/effects?limit=200) was 0.09 USDC. Choose **Save research brief** for sources.
@@ -40,7 +68,7 @@ The operator ran both sides of this test. The research data is public. The servi
 
 ## Connect a research agent
 
-An MCP client can run [Nightshift](api/taskpurse_mcp.py) directly with Python 3.13 and uv. The two tools read public records from the Stellar archive and Horizon. They run over local stdio with no database, site, API key, wallet or payment service. Replace the path with the absolute path to this checkout’s `api` directory. Use `uv` as the command and the remaining words as individual arguments. Allow up to two minutes for public reads.
+An MCP client can run [Nightshift](api/taskpurse_mcp.py) directly with Python 3.13 and uv. The three tools read public records directly. They run over local stdio with no database, site, API key, wallet or payment service. Replace the path with the absolute path to this checkout’s `api` directory. Use `uv` as the command and the remaining words as individual arguments. Allow up to two minutes for public reads.
 
 ```sh
 uv --directory /absolute/path/to/taskpurse/api run --frozen --isolated --group agent python -m taskpurse_mcp
@@ -50,6 +78,7 @@ Ask your agent to check YieldBlox from 65,943,628 for eight ledgers, then follow
 
 - `taskpurse_check_pool` takes `pool` (fixed or yieldblox), `start` and `count` (1–8). An unexplained transaction prevents confident attribution.
 - `taskpurse_follow_position` also takes `follow` (1–32). It requires a single baseline withdrawal position. It reports gross withdrawals after that baseline. The result includes a reproducible SHA-256 of the full timeline with only local read times excluded.
+- `taskpurse_check_transfer` takes `burn` and optional `recipient`, `credit_usdc` and `max_debit_usdc`. Pass `recorded` alone to check the Nightshift budget. Ask for the job ID, network evidence and any differences.
 
 For the recorded question, the timeline content SHA-256 was `0d85fb80661a6676e63d9f0a3a6f238d2bcd77629d64cf5cf2e4e8623a2243dc`. The timeline includes the question, position, matches and pages. The [hash function](api/taskpurse/follow.py) omits local read times and retains ledger close times.
 
@@ -65,6 +94,10 @@ flowchart TB
     Preview --> Fees[Circle sandbox quotes]
     Preview --> DB[(PostgreSQL)]
     API --> Replay[Run and treasury checks]
+    API --> Check
+    MCP --> Check[Transfer check]
+    CLI[Local read-only command] --> Check
+    Check --> Records
     Replay --> Records[Stellar Testnet, Circle Iris, Base Sepolia]
     Operator[Local operator CLI] --> DB
     Operator --> Treasury[Fixed Soroban treasury]
@@ -83,7 +116,7 @@ Only the [operator workflow](docs/operator.md) can sign. It stores each intent b
 
 ## Stellar Testnet deployment
 
-The [fixed treasury](https://stellar.expert/explorer/testnet/contract/CBJTRQ6FEFLZGJA5ORV5QEJLZD4TG5W7ZAXHGYISEMAX2UG5LAYL5CZG) was [created in ledger 6,249,083](https://horizon-testnet.stellar.org/transactions/f57d077d8c7f01dc4d85ff254f5ded5c473bd17a40abae425ab0c9955055e142). Its mandate ends December 14, 2026 at 19:23:52 UTC. An expired mandate prevents new dispatch. Testnet resets and history retention may eventually remove records.
+The [fixed treasury](https://stellar.expert/explorer/testnet/contract/CBJTRQ6FEFLZGJA5ORV5QEJLZD4TG5W7ZAXHGYISEMAX2UG5LAYL5CZG) was [created in ledger 6,249,083](https://horizon-testnet.stellar.org/transactions/f57d077d8c7f01dc4d85ff254f5ded5c473bd17a40abae425ab0c9955055e142). Its mandate expired on December 14, 2026 at 19:23:52 UTC. An expired mandate prevents new dispatch. Testnet resets and history retention may eventually remove records.
 
 - Contract `CBJTRQ6FEFLZGJA5ORV5QEJLZD4TG5W7ZAXHGYISEMAX2UG5LAYL5CZG`
 - Wasm SHA-256 `3beb841e82fe9292b2e3df82d06fb6aa87f4d5191ae4487999cdafc9e27b830a`
@@ -111,7 +144,7 @@ Run from the project root. Database checks require the local database. Browser c
 ./treasury/build
 ```
 
-Set `REFERENCE_BURN=d4edaed00f7b72fe576e5f3f6ded637c2def17e625289d8dd2ca8611c8bc5326` to include the generic transfer checks while the Stellar Testnet RPC retains this burn. Set `WEBGL=1` for the extra Chromium rendering check. The contract build uses Stellar CLI 30 and the Rust `wasm32v1-none` target. For a different host set `TASKPURSE_ORIGIN` and `TASKPURSE_API` before building the web app. The local launcher assumes the default loopback addresses.
+Set `REFERENCE_BURN=d4edaed00f7b72fe576e5f3f6ded637c2def17e625289d8dd2ca8611c8bc5326` to include the public example in the receipt suite. The optional browser batch also checks a separate treasury deposit while it remains in recent Stellar RPC history. Set `WEBGL=1` for the extra Chromium rendering check. The contract build uses Stellar CLI 30 and the Rust `wasm32v1-none` target. For a different host set `TASKPURSE_ORIGIN` and `TASKPURSE_API` before building the web app. The local launcher assumes the default loopback addresses.
 
 ## Dependencies
 
