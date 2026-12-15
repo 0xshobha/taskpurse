@@ -104,6 +104,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/transfers/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Transfer
+         * @description Read public testnet records. Inspect status, not just HTTP 200. Passing only 'recorded' uses Nightshift's original instructions.
+         */
+        post: operations["check_transfer_v1_transfers_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/transfers/{burn}": {
         parameters: {
             query?: never;
@@ -113,7 +133,7 @@ export interface paths {
         };
         /**
          * Inspect Transfer
-         * @description Check a recent public Stellar Testnet to Base Sepolia CCTP transfer, without signing.
+         * @description Check the recorded or a recent Stellar Testnet to Base Sepolia CCTP transfer, without signing.
          */
         get: operations["inspect_transfer_v1_transfers__burn__get"];
         put?: never;
@@ -240,6 +260,33 @@ export interface components {
             tvl_change: number;
         };
         /**
+         * Credit
+         * @description Amounts stay exact even for transfers above JavaScript's safe integer range.
+         */
+        Credit: {
+            /** Recipient */
+            recipient: string;
+            /** Depositor */
+            depositor: string;
+            /** Debit Usdc */
+            debit_usdc: string;
+            /** Fee Usdc */
+            fee_usdc: string;
+            /** Fee Limit Usdc */
+            fee_limit_usdc: string;
+            /** Credit Usdc */
+            credit_usdc: string;
+            /**
+             * Route
+             * @enum {string}
+             */
+            route: "forward" | "direct";
+            /** Block */
+            block: number;
+            /** Message Nonce */
+            message_nonce: string;
+        };
+        /**
          * Distribution
          * @description Gross USDC withdrawn after the baseline, in positive amounts.
          */
@@ -357,6 +404,20 @@ export interface components {
             max_fee_micro: number;
             /** Max Fee Bps */
             max_fee_bps: number;
+        };
+        /**
+         * Instructions
+         * @description Only the hash goes to providers. Expectations are optional decimal strings.
+         */
+        Instructions: {
+            /** Burn */
+            burn: string;
+            /** Recipient */
+            recipient?: string | null;
+            /** Credit Usdc */
+            credit_usdc?: string | null;
+            /** Max Debit Usdc */
+            max_debit_usdc?: string | null;
         };
         /** Investigation */
         Investigation: {
@@ -583,6 +644,47 @@ export interface components {
             decision: "free" | "review";
             /** Finding */
             finding: string;
+        };
+        /**
+         * Review
+         * @description Only a finalized, reconciled mint populates credit. No seller payment is inferred.
+         */
+        Review: {
+            instructions: components["schemas"]["Instructions"];
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** Recorded */
+            recorded: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "confirmed" | "exception" | "not_found" | "failed" | "unsupported" | "awaiting_circle" | "awaiting_mint" | "awaiting_finality" | "conflict" | "unavailable";
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "stellar" | "circle" | "base" | "complete";
+            /** Guidance */
+            guidance: string;
+            /** Retryable */
+            retryable: boolean;
+            /** Stellar Url */
+            stellar_url: string;
+            /** Circle Url */
+            circle_url: string;
+            /** Base Url */
+            base_url: string | null;
+            /** Ledger */
+            ledger: number | null;
+            /** Mint */
+            mint: string | null;
+            credit: components["schemas"]["Credit"] | null;
+            /** Differences */
+            differences: ("recipient" | "credit" | "debit")[];
         };
         /** Run */
         Run: {
@@ -887,6 +989,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Preview"];
+                };
+            };
+        };
+    };
+    check_transfer_v1_transfers_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Instructions"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Review"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

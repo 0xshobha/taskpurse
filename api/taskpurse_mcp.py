@@ -1,4 +1,4 @@
-"""Nightshift over local stdio. Only the public Stellar research engine is loaded."""
+"""Nightshift over local stdio. Public research and transfer reconciliation only."""
 
 import asyncio
 from datetime import datetime
@@ -10,12 +10,13 @@ from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 
 from taskpurse.archive import HORIZON, MAX_WINDOW, Archive, Offline
+from taskpurse.check import Address, Amount, Burn, Instructions, Review, review
 from taskpurse.follow import Distribution, Investigation, distribution, investigate
 from taskpurse.ledger import Gap, Pool, Totals
 
 server = MCPServer(
     "taskpurse_mcp",
-    instructions="Read public Stellar records. Amounts are exact USDC decimal strings. "
+    instructions="Read public Stellar records and reconcile testnet USDC credits. Amounts are exact USDC decimal strings. "
     "Separate positions from people and pool cash from withdrawable liquidity. "
     "No tool can place an order, move money or access a private job.",
     log_level="WARNING",
@@ -152,6 +153,24 @@ async def taskpurse_follow_position(
         first_repeat_evidence=evidence(first.tx) if first else None,
         content_sha256=result.content_digest(),
     )
+
+
+@server.tool(annotations=reads)
+async def taskpurse_check_transfer(
+    burn: Burn,
+    recipient: Address | None = None,
+    credit_usdc: Amount | None = None,
+    max_debit_usdc: Amount | None = None,
+) -> Review:
+    """Check one Stellar Testnet burn against a finalized Base Sepolia credit. Use 'recorded' alone for Nightshift. Supply USDC as decimal strings. Check status and differences. A credit cannot establish seller payment or delivery."""
+    instructions = Instructions(
+        burn=burn,
+        recipient=recipient,
+        credit_usdc=credit_usdc,
+        max_debit_usdc=max_debit_usdc,
+    )
+    async with httpx.AsyncClient(timeout=12, trust_env=False) as http:
+        return await review(http, instructions)
 
 
 if __name__ == "__main__":
