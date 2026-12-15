@@ -338,6 +338,8 @@ async def base_receipt(http: httpx.AsyncClient, tx: str) -> Json:
     if int(r["blockNumber"], 16) > int(head["number"], 16):
         raise AwaitFinality("Waiting for a finalized Base Sepolia receipt")
     canonical = await rpc(http, BASE, "eth_getBlockByNumber", [r["blockNumber"], False])
+    if not canonical:
+        raise Pending("Canonical Base block is unavailable")
     require(
         r["transactionHash"].lower() == tx.lower()
         and r["status"] == "0x1"
@@ -354,10 +356,17 @@ async def source(http: httpx.AsyncClient, burn: str) -> Json:
         http.get(HORIZON + "/transactions/" + burn),
     )
     if horizon.status_code == 404:
-        raise MissingHistory("Transaction not found in current Stellar Testnet history")
+        missing = (
+            "Horizon and Stellar RPC"
+            if tx and tx["status"] == "NOT_FOUND"
+            else "Horizon"
+        )
+        raise MissingHistory(f"No record from {missing}")
     horizon.raise_for_status()
+    if not tx:
+        raise Pending("Stellar RPC is unavailable")
     if tx["status"] == "NOT_FOUND":
-        raise MissingHistory("Transaction not found in current Stellar Testnet history")
+        raise MissingHistory("Stellar RPC has no record for the Horizon transaction")
     ref = horizon.json()
     require(
         tx["txHash"] == ref["hash"] == burn
@@ -384,8 +393,13 @@ async def public_source(http: httpx.AsyncClient, burn: str) -> Json:
 
 def check_route(tx: Json) -> None:
     """Do not send ordinary Stellar transfers into an indefinite attestation wait."""
-    operations = tx.get("resultMetaJson", {}).get("v4", {}).get("operations", [])
-    events = [event for op in operations for event in op.get("events", [])]
+    meta = tx.get("resultMetaJson") or {}
+    operations = (meta.get("v4") or {}).get("operations")
+    if not operations or any(
+        not isinstance(op.get("events"), list) for op in operations
+    ):
+        raise Pending("The operation details are unavailable")
+    events = [event for op in operations for event in op["events"]]
     try:
         deposit = contract_event(events, MESSENGER, "deposit_for_burn")
     except ValueError as exc:

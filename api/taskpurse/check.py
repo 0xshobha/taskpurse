@@ -187,19 +187,34 @@ async def review(http: httpx.AsyncClient, instructions: Instructions) -> Review:
             if differences:
                 return result(
                     "exception",
-                    "The transfer finalized, but the instructions differ. Review the highlighted values before releasing work.",
+                    "The transfer finalized, but the instructions differ. Review the differences before releasing work.",
                     credit=credit,
                     differences=differences,
                 )
+            checks = [
+                name
+                for name, value in (
+                    ("recipient", expected.recipient),
+                    ("net credit", expected.credit_usdc),
+                    ("debit limit", expected.max_debit_usdc),
+                )
+                if value is not None
+            ]
+            summary = (
+                "Checked " + ", ".join(checks) + "."
+                if checks
+                else "No instructions supplied."
+            )
             return result(
                 "confirmed",
-                "This credit funds the buyer. Check the seller payment separately.",
+                summary + " Seller payment unchecked.",
                 credit=credit,
             )
-    except receipts.MissingHistory:
+    except receipts.MissingHistory as exc:
         return result(
             "not_found",
-            "Check the Stellar Testnet hash and date. A missing record can be new or outside retained history. It does not establish failure.",
+            f"{exc}. Check the hash and date. Recent records can lag and older records can expire. This does not establish failure.",
+            retry=True,
         )
     except receipts.Failed:
         return result(
@@ -220,7 +235,12 @@ async def review(http: httpx.AsyncClient, instructions: Instructions) -> Review:
     except receipts.AwaitReceipt:
         return result(
             "awaiting_mint",
-            "Circle reports a complete message. A destination receipt is still missing. Recheck this burn.",
+            (
+                "Base has no receipt for this mint hash yet."
+                if mint
+                else "Circle has no destination hash yet."
+            )
+            + " Recheck the original burn.",
             retry=True,
         )
     except receipts.Pending:

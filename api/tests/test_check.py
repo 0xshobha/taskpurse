@@ -18,6 +18,8 @@ def provider(case="ok", net=500000):
     message["destinationMintTxHash"] = receipt["transactionHash"]
     horizon = {"ledger": tx["ledger"], "hash": tx["txHash"], "successful": True}
     calls = []
+    if case == "missing_metadata":
+        tx.pop("resultMetaJson")
     if case == "other":
         tx["resultMetaJson"]["v4"]["operations"][0]["events"] = []
     if case == "route":
@@ -40,6 +42,8 @@ def provider(case="ok", net=500000):
         addr = str(req.url).split("?")[0]
         calls.append(addr)
         if addr.startswith(receipts.HORIZON + "/transactions/"):
+            if case == "no_horizon":
+                return httpx.Response(404)
             if case == "offline":
                 raise httpx.ConnectTimeout("test")
             return httpx.Response(200, json=horizon)
@@ -64,6 +68,8 @@ def provider(case="ok", net=500000):
             result = None if case == "no_receipt" else receipt
         else:
             assert method == "eth_getBlockByNumber"
+            if case == "missing_block" and query["params"][0] != "finalized":
+                return httpx.Response(200, json={"result": None})
             result = {
                 "number": "0x0" if case == "finality" else "0x1",
                 "hash": receipt["blockHash"],
@@ -80,7 +86,10 @@ def provider(case="ok", net=500000):
         ("other", "stellar", "unsupported", False),
         ("route", "stellar", "unsupported", False),
         ("disagree", "stellar", "conflict", False),
-        ("missing", "stellar", "not_found", False),
+        ("missing", "stellar", "not_found", True),
+        ("no_horizon", "stellar", "not_found", True),
+        ("missing_metadata", "stellar", "unavailable", True),
+        ("missing_block", "base", "unavailable", True),
         ("failed", "stellar", "failed", False),
         ("offline", "stellar", "unavailable", True),
         ("circle404", "circle", "awaiting_circle", True),
@@ -99,6 +108,11 @@ async def test_unresolved_stages_never_report_a_credit(case, stage, status, retr
         report = await check.review(http, check.Instructions(burn=BURN_A.upper()))
     assert (report.stage, report.status, report.retryable) == (stage, status, retryable)
     assert report.credit is None and report.differences == []
+    if case in ("no_mint", "no_receipt"):
+        assert (report.mint is None) == (case == "no_mint")
+        assert ("no destination hash" in report.guidance) == (case == "no_mint")
+    if case == "missing":
+        assert "Stellar RPC has no record" in report.guidance
     if stage == "stellar":
         assert receipts.IRIS not in calls
     if stage != "base":
