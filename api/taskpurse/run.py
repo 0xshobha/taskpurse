@@ -1,28 +1,25 @@
 """Replay one published test run. Reads only public inputs, never the operator database."""
 
 import asyncio
-import hashlib
-import json
 from datetime import UTC, datetime
-from pathlib import Path
 from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
-from stellar_sdk import Address, StrKey, scval, xdr
+from stellar_sdk import Address, scval
 
 from . import deployment as dep
 from . import receipts as proof
 from . import testnet
 from .commerce import Order
+from .dispatch import BURN, recorded_events
 from .follow import FollowUp, Timeline, distribution, investigate
 from .ledger import Json, money, require
 from .worker import job_key
 
 # Public identifiers, independently checked on each request.
 DEPOSIT = "8f2151bd9c4f14c10cd3df33bb3411e462c3187fdc2ac37e95ea41fae7ed845d"
-BURN = "d4edaed00f7b72fe576e5f3f6ded637c2def17e625289d8dd2ca8611c8bc5326"
 MINT = "0x47717776ffd1677974d97e9a67b315c10f4b5c2bedf10716d0c77b58cbdd0720"
 SETTLEMENT = "0x17e2f00da6d9deb2f6191640a840d7774f676511722a962d58670473f7c91d49"
 SELLER = "0x92e7cf1a964b896115feae258659349906de9a12"
@@ -136,43 +133,6 @@ def debit(t: dep.Mandate, deposit: Json, burn: Json) -> tuple[int, int, int]:
     return initial, gross, cap
 
 
-def committed_events(source: Json, events: list[Json]) -> tuple[str, Json]:
-    """Rebuild Stellar's success preimage. No raw transaction metadata is needed."""
-    result = xdr.TransactionResult.from_xdr(source["result_xdr"])
-    if (
-        result.result.code != xdr.TransactionResultCode.txSUCCESS
-        or not result.result.results
-    ):
-        raise ValueError("Missing successful Stellar result")
-    (operation,) = result.result.results
-    invoke = operation.tr.invoke_host_function_result if operation.tr else None
-    if not invoke or not invoke.success:
-        raise ValueError("No contract invocation result")
-    preimage = xdr.InvokeHostFunctionSuccessPreImage.from_json_dict(
-        {"return_value": "void", "events": events}
-    )
-    digest = hashlib.sha256(preimage.to_xdr_bytes()).digest()
-    require(
-        digest == invoke.success.hash
-        and source["hash"] == BURN
-        and source["successful"] is True,
-        "Dispatch events do not match the Stellar result",
-    )
-    verified = preimage.to_json_dict()["events"]
-    # XDR JSON uses a raw 32-byte hash. The RPC contract-event reader
-    # expects the same bytes encoded as a Stellar contract address.
-    for event in verified:
-        event["contract_id"] = StrKey.encode_contract(
-            bytes.fromhex(event["contract_id"])
-        )
-    return digest.hex(), {
-        "txHash": BURN,
-        "ledger": source["ledger"],
-        "status": "SUCCESS",
-        "resultMetaJson": {"v4": {"operations": [{"events": verified}]}},
-    }
-
-
 def dispatched(events: Json, initial: int, gross: int, cap: int) -> None:
     rows = events["resultMetaJson"]["v4"]["operations"][0]["events"]
     event = proof.contract_event(rows, dep.CONTRACT, "dispatched")
@@ -210,10 +170,7 @@ async def replay(request: Request) -> Run:
     sale_block = int(sale["blockNumber"], 16) if sale else None
     mint = None
     settlement = None
-    commitment, events = committed_events(
-        source.json(),
-        json.loads(Path(__file__).with_name("dispatch-events.json").read_text()),
-    )
+    commitment, events = recorded_events(source.json())
     dispatched(events, initial, gross, cap)
     if block is not None and block <= finalized:
         (attested,) = iris.raise_for_status().json()["messages"]

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from taskpurse import main, run
+from taskpurse import dispatch, main, run
 from taskpurse.ledger import Gap
 
 
@@ -42,10 +42,10 @@ async def test_signed_trial():
     )
     for altered in [events[:-1], events[::-1]]:
         with pytest.raises(Gap, match="do not match"):
-            run.committed_events(tx, altered)
+            dispatch.committed_events(tx, altered)
     events[1]["body"]["v0"]["data"]["i128"] = "6522731"
     with pytest.raises(Gap, match="do not match"):
-        run.committed_events(tx, events)
+        dispatch.committed_events(tx, events)
     for id, signer in [
         (run.DEPOSIT, data.treasury.agent),
         (run.BURN, data.treasury.owner),

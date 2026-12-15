@@ -17,6 +17,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 from stellar_sdk import StrKey
 
+from .dispatch import BURN, recorded_events
 from .ledger import Gap, Json, require
 from .pricing import BASE_USDC
 
@@ -59,6 +60,22 @@ class Failed(Gap):
 
 class Pending(Exception):
     pass
+
+
+class MissingHistory(Pending):
+    """At least one required Stellar history source has no record."""
+
+
+class AwaitReceipt(Pending):
+    """A mint hash exists but Base has not supplied a receipt."""
+
+
+class AwaitFinality(Pending):
+    """The Base receipt is beyond the finalized head."""
+
+
+class Unsupported(Gap):
+    """The source lacks one supported USDC burn to Base Sepolia."""
 
 
 def word(s: str) -> bytes:
@@ -314,8 +331,12 @@ async def base_receipt(http: httpx.AsyncClient, tx: str) -> Json:
         rpc(http, BASE, "eth_getBlockByNumber", ["finalized", False]),
     )
     require(int(chain, 16) == 84532, "Unexpected network")
-    if not r or not head or int(r["blockNumber"], 16) > int(head["number"], 16):
-        raise Pending("Waiting for a finalized Base Sepolia receipt")
+    if not r:
+        raise AwaitReceipt("Waiting for a Base Sepolia receipt")
+    if not head:
+        raise Pending("Base Sepolia finality is unavailable")
+    if int(r["blockNumber"], 16) > int(head["number"], 16):
+        raise AwaitFinality("Waiting for a finalized Base Sepolia receipt")
     canonical = await rpc(http, BASE, "eth_getBlockByNumber", [r["blockNumber"], False])
     require(
         r["transactionHash"].lower() == tx.lower()
@@ -332,9 +353,11 @@ async def source(http: httpx.AsyncClient, burn: str) -> Json:
         rpc(http, STELLAR, "getTransaction", {"hash": burn, "xdrFormat": "json"}),
         http.get(HORIZON + "/transactions/" + burn),
     )
-    if tx["status"] == "NOT_FOUND" or horizon.status_code == 404:
-        raise Pending("Transaction not found in current Stellar Testnet history")
+    if horizon.status_code == 404:
+        raise MissingHistory("Transaction not found in current Stellar Testnet history")
     horizon.raise_for_status()
+    if tx["status"] == "NOT_FOUND":
+        raise MissingHistory("Transaction not found in current Stellar Testnet history")
     ref = horizon.json()
     require(
         tx["txHash"] == ref["hash"] == burn
@@ -348,26 +371,69 @@ async def source(http: httpx.AsyncClient, burn: str) -> Json:
     return dict(tx)
 
 
-async def destination(http: httpx.AsyncClient, tx: Json) -> Transfer:
-    iris = await http.get(IRIS, params={"transactionHash": tx["txHash"]})
+async def public_source(http: httpx.AsyncClient, burn: str) -> Json:
+    """Only the published example has an event preimage checked against Horizon."""
+    if burn != BURN:
+        return await source(http, burn)
+    ref = await http.get(HORIZON + "/transactions/" + burn)
+    if ref.status_code == 404:
+        raise MissingHistory("The recorded dispatch is missing from Horizon")
+    _, tx = recorded_events(ref.raise_for_status().json())
+    return tx
+
+
+def check_route(tx: Json) -> None:
+    """Do not send ordinary Stellar transfers into an indefinite attestation wait."""
+    operations = tx.get("resultMetaJson", {}).get("v4", {}).get("operations", [])
+    events = [event for op in operations for event in op.get("events", [])]
+    try:
+        deposit = contract_event(events, MESSENGER, "deposit_for_burn")
+    except ValueError as exc:
+        raise Unsupported("Expected one Circle burn on Stellar Testnet") from exc
+    if (
+        deposit["topics"][1] != {"address": ASSET}
+        or deposit["topics"][3] != {"u32": 2000}
+        or fields(deposit)["destination_domain"] != {"u32": 6}
+    ):
+        raise Unsupported("Expected a standard USDC burn to Base Sepolia")
+
+
+async def message(http: httpx.AsyncClient, burn: str) -> Json:
+    iris = await http.get(IRIS, params={"transactionHash": burn})
     if iris.status_code == 404:
         raise Pending("Circle has no attestation for this burn yet")
     iris.raise_for_status()
-    (a,) = iris.json()["messages"]
+    messages = iris.json()["messages"]
+    if messages == []:
+        raise Pending("Circle has no attestation for this burn yet")
+    (a,) = messages
+    if a["status"] != "complete":
+        raise Pending("Waiting for Circle attestation")
+    return dict(a)
+
+
+def mint_hash(a: Json) -> str:
     mint = a.get("destinationMintTxHash") or a.get("forwardTxHash")
-    if a["status"] != "complete" or not mint:
-        raise Pending("Waiting for attestation or a matching destination mint")
-    receipt = await base_receipt(http, mint)
-    return reconcile(tx, a, receipt)
+    if not mint:
+        raise AwaitReceipt("Waiting for a matching destination mint")
+    require(re.fullmatch("0x[0-9a-fA-F]{64}", mint), "Invalid Base hash")
+    return str(mint)
+
+
+async def destination(http: httpx.AsyncClient, tx: Json) -> Transfer:
+    a = await message(http, tx["txHash"])
+    return reconcile(tx, a, await base_receipt(http, mint_hash(a)))
 
 
 async def verify(http: httpx.AsyncClient, burn: str) -> Transfer:
-    return await destination(http, await source(http, burn))
+    tx = await public_source(http, burn)
+    check_route(tx)
+    return await destination(http, tx)
 
 
 @router.get("/transfers/{burn}")
 async def inspect_transfer(request: Request, burn: str) -> Transfer:
-    """Check a recent public Stellar Testnet to Base Sepolia CCTP transfer, without signing."""
+    """Check the recorded or a recent Stellar Testnet to Base Sepolia CCTP transfer, without signing."""
     if not re.fullmatch("[0-9a-fA-F]{64}", burn):
         raise HTTPException(422, "Enter a 64-digit Stellar Testnet transaction hash.")
     try:
