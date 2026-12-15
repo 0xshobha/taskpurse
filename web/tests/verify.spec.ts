@@ -45,7 +45,9 @@ test("verify a public transfer in a narrow viewport", async ({ page }) => {
     "href",
     /^https:\/\/sepolia\.basescan\.org\/tx\/0x/,
   );
-  await page.getByText("Message nonce").click();
+  await page
+    .getByText("Message nonce and identifiers", { exact: true })
+    .click();
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(320);
@@ -83,6 +85,9 @@ test("verify the deployed fixed treasury without a wallet", async ({
     timeout: 35000,
   });
   await expect(panel).toContainText("0.4 test USDC");
+  await expect(panel).toContainText("New dispatches blocked");
+  await expect(panel).toContainText("0.047727 test USDC above the reserve");
+  await expect(panel.getByRole("meter")).toHaveAttribute("value", "0.652273");
   await expect(panel).toContainText("of 0.66 test USDC");
   await panel.getByText("Contract and code hash").click();
   await expect(panel.locator("code").first()).toContainText("CBJTRQ6F");

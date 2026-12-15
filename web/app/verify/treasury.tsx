@@ -4,10 +4,52 @@ import { useState } from "react";
 import { ArrowRight, CheckCircle2 } from "lucide-react";
 import type { components } from "../schema";
 import { units } from "../amounts";
+import s from "./verify.module.css";
 
 type Treasury = components["schemas"]["Treasury"];
 const utc = (v: string) =>
   new Date(v).toISOString().slice(0, 19).replace("T", " ") + " UTC";
+
+function reserveDifference(balance: string, floor: string) {
+  // Both amounts are seven-place Stellar strings, including any sub-micro remainder.
+  const difference =
+    BigInt(balance.replace(".", "")) - BigInt(floor.replace(".", ""));
+  const absolute = difference < 0n ? -difference : difference;
+  const text = absolute.toString().padStart(8, "0");
+  return (
+    units(text.slice(0, -7) + "." + text.slice(-7)) +
+    " test USDC " +
+    (difference < 0n ? "below" : "above") +
+    " the reserve"
+  );
+}
+
+function Reserve({ data }: { data: Treasury }) {
+  return (
+    <div className={s.guard}>
+      <strong>
+        {data.status === "active"
+          ? "Spending controls active"
+          : "New dispatches blocked"}
+      </strong>
+      <p>
+        The balance is {reserveDifference(data.balance, data.protected_floor)}.{" "}
+        {data.status === "active"
+          ? "Each job still needs to pass the contract limits."
+          : "The mandate is " + data.status + "."}
+      </p>
+      <meter
+        min="0"
+        max={Number(data.cap)}
+        value={Number(data.spent)}
+        aria-label="Lifetime debit against the spending limit"
+      />
+      <p>
+        {units(data.spent)} of {units(data.cap)} test USDC spent
+      </p>
+    </div>
+  );
+}
 
 export default function TreasuryCheck() {
   const [data, set] = useState<Treasury>();
@@ -67,6 +109,7 @@ export default function TreasuryCheck() {
               Deployment and code matched
             </div>
             <h3>Mandate · {data.status}</h3>
+            <Reserve data={data} />
             <div className="row">
               <span>Treasury balance</span>
               <strong>{units(data.balance)} test USDC</strong>
@@ -75,20 +118,15 @@ export default function TreasuryCheck() {
               <span>Minimum to keep after a transfer</span>
               <strong>{units(data.protected_floor)} test USDC</strong>
             </div>
-            <div className="row">
-              <span>Sent from Stellar</span>
-              <strong>
-                {units(data.spent)} of {units(data.cap)} test USDC
-              </strong>
-            </div>
+
             <div className="row">
               <span>Unspent messenger approval</span>
               <strong>{units(data.messenger_allowance)} test USDC</strong>
             </div>
             <p className="note">
-              Checked {utc(data.checked_at)} · Mandate ends {utc(data.expires)}.
-              These are separate public reads. A spending limit does not
-              establish funding or payment.
+              Checked {utc(data.checked_at)} · Mandate expiry{" "}
+              {utc(data.expires)}. These are separate public reads. A spending
+              limit does not establish funding or payment.
             </p>
             <div className="sources">
               <a

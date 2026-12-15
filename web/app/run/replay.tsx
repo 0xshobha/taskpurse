@@ -297,6 +297,9 @@ function Credit({ run: r, refresh }: { run: Trial; refresh: () => void }) {
           Check again
         </button>
         <Source href="/api/v1/run">Verification JSON</Source>
+        <a className="out" href="/verify#nightshift">
+          Compare transfer instructions →
+        </a>
       </div>
     </section>
   );

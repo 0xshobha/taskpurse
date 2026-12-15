@@ -13,6 +13,7 @@ export function GET() {
       "- [OpenAPI](" + origin + "api/openapi.json)",
       "- [Recorded testnet run](" + origin + "run)",
       "- [Nightshift research](" + origin + "research)",
+      "- [Reconcile an agent transfer](" + origin + "developers#transfers)",
       "- [Testnet transfer checks](" + origin + "verify)",
       "",
       "Research uses public Stellar records. Every budget comparison is an estimate. Private previews require the same browser session. No web route signs or sends funds.",

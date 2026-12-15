@@ -64,10 +64,11 @@ export default function Developers() {
       </div>
       <h2>Did the same position keep withdrawing?</h2>
       <p>
-        Send a pool, a starting range and up to sixteen additional ledgers. The
-        starting range must have one withdrawal position. The response counts
-        gross withdrawals after that range and separates the original position
-        from all others.
+        Send a pool, a starting range and up to sixteen additional ledgers per
+        free web request. The local MCP tool can follow up to 32. The starting
+        range must have one withdrawal position. The response counts gross
+        withdrawals after that range and separates the original position from
+        all others.
       </p>
       <code className="call">
         POST /api/v1/follow{"\n"}
@@ -151,13 +152,38 @@ export default function Developers() {
       <a className="out" href="/api/v1/treasury">
         Read the treasury JSON ↗
       </a>
-      <h2>How do I check a delayed transfer?</h2>
+      <h2 id="transfers">How do I check a delayed transfer?</h2>
       <p>
         Use the original burn hash on Stellar Testnet. The checker matches the
         CCTP message to a finalized Base Sepolia receipt and checks the USDC
         credit. It cannot establish delivery by a seller.
       </p>
+      <code className="call">
+        POST /api/v1/transfers/check{"\n"}
+        {JSON.stringify({ burn: "recorded" })}
+      </code>
+      <p>
+        Pass <b>recorded</b> alone for the original Nightshift instructions. For
+        your own transfer, supply the 64-character Stellar hash as <b>burn</b>.
+        Add <b>recipient</b>, <b>credit_usdc</b> or <b>max_debit_usdc</b> to
+        compare the Base address, exact net credit or total debit including
+        fees. Amounts are decimal strings with up to six decimal places. The
+        read-only MCP tool <b>taskpurse_check_transfer</b> takes the same
+        inputs.
+      </p>
+      <p>
+        Check <b>status</b> even after HTTP 200. A <b>confirmed</b> result means
+        the finalized credit matches any supplied instructions. An{" "}
+        <b>exception</b> means the credit finalized with differences. All other
+        results leave the credit unverified. Inspect <b>stage</b> and{" "}
+        <b>guidance</b> before rechecking the same hash. Use <b>retryable</b>{" "}
+        only for reads.
+      </p>
       <code className="call">GET /api/v1/transfers/&#123;burn&#125;</code>
+      <p>
+        The original GET returns the verified transfer in millionths of a USDC.
+        Use the POST above for a detailed status.
+      </p>
       <Link href="/verify" className="out">
         Check a transfer →
       </Link>

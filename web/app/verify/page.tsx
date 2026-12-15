@@ -1,44 +1,61 @@
+import { ShieldCheck } from "lucide-react";
 import { canonical } from "../site";
 import Checker from "./checker";
 import TreasuryCheck from "./treasury";
+import s from "./verify.module.css";
+
 export const metadata = {
   title: "Verify a Stellar Testnet transfer",
   description:
-    "Match a recent Circle CCTP burn from Stellar Testnet with an attestation and a finalized Base Sepolia mint.",
+    "Check a Circle CCTP transfer from Stellar Testnet to Base Sepolia. Compare the final USDC credit, fees and recipient against your instructions.",
   alternates: canonical("/verify"),
 };
+
 export default function Verify() {
   return (
-    <article className="wrap work guide">
-      <div className="eyebrow">
-        <span className="disc" />
-        Testnet / Transfer check
+    <article className={"wrap work " + s.page}>
+      <div className={s.kicker}>
+        <div className="eyebrow">
+          <span className="disc" /> Transfer check
+        </div>
+        <span>
+          <ShieldCheck size={16} /> Read only · No wallet
+        </span>
       </div>
-      <h1>Did the transfer arrive?</h1>
-      <p>
-        Enter a recent public Stellar Testnet burn hash. TaskPurse checks the
-        Circle message and the USDC credited on Base Sepolia. No wallet is
-        needed.
+      <h1>Did the USDC arrive?</h1>
+      <p className={s.intro}>
+        Trace a transfer from Stellar Testnet to Base Sepolia and see what
+        reached the buyer after fees.
       </p>
       <Checker />
-      <TreasuryCheck />
-      <h2>What counts as a match?</h2>
-      <p>
-        The Stellar debit and the CCTP deposit must agree. The destination needs
-        a finalized block, a matching message, the right recipient and an exact
-        USDC transfer. The fee comes from the same receipt.
-      </p>
-      <p>
-        Coverage depends on recent RPC history. Missing records leave the
-        transfer unverified. A retry reads the same public records and never
-        resends money.
-      </p>
-      <a
-        href="https://developers.stellar.org/docs/tokens/cross-chain-transfers"
-        className="out"
-      >
-        Stellar CCTP guide ↗
-      </a>
+      <div className={s.more}>
+        <TreasuryCheck />
+        <section className={s.explainer}>
+          <h2>What counts as a match?</h2>
+          <p>
+            The Stellar debit must match the Circle message. A finalized Base
+            block must show the same message, recipient and exact USDC credit.
+            Seller payment and delivery need separate checks.
+          </p>
+          <p>
+            Other burns need recent Stellar RPC and Horizon records. For
+            Nightshift, we can also verify the saved contract events against the
+            transaction result on Horizon. Missing history leaves the check
+            open.
+          </p>
+          <div className="sources">
+            <a href="/developers#transfers" className="out">
+              Use the API or MCP →
+            </a>
+            <a
+              href="https://developers.stellar.org/docs/tokens/cross-chain-transfers"
+              className="out"
+            >
+              Stellar CCTP guide ↗
+            </a>
+          </div>
+        </section>
+      </div>
     </article>
   );
 }
