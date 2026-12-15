@@ -658,6 +658,8 @@ export interface components {
             checked_at: string;
             /** Recorded */
             recorded: boolean;
+            /** Job */
+            job: string | null;
             /**
              * Status
              * @enum {string}

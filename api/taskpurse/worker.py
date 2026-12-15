@@ -9,11 +9,8 @@ import httpx
 from . import receipts as proof
 from . import store
 from .budget import Book, BurnRecord, Job
+from .dispatch import job_key as job_key
 from .ledger import Json, require
-
-
-def job_key(job: UUID) -> bytes:
-    return hashlib.sha256(b"taskpurse:job:v1" + job.bytes).digest()
 
 
 def burn_record(tx: Json, treasury: str) -> BurnRecord:

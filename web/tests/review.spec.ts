@@ -217,7 +217,13 @@ test("one-click transfer reconciles public sources and flags a one-millionth dif
   await example.focus();
   await page.keyboard.press("Enter");
   await expect(status(page)).toBeVisible();
-  await expect(page.getByText("Matches", { exact: true })).toHaveCount(3);
+  await expect(page.getByText("Matches", { exact: true })).toHaveCount(2);
+  await expect(
+    page.getByText("0.652273 of 0.66 test USDC", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Job d475a6db-8a1a-5fca-84c0-15360932ef7e"),
+  ).toBeVisible();
   await expect(input(page)).toHaveValue(burn);
   await expect(
     page.getByRole("heading", { name: "0.60 test USDC arrived" }),
@@ -229,8 +235,8 @@ test("one-click transfer reconciles public sources and flags a one-millionth dif
     page.getByRole("link", { name: "Forwarding fee" }),
   ).toHaveAttribute("href", /iris-api-sandbox/);
   await expect(
-    page.getByRole("link", { name: /View the research/ }),
-  ).toHaveAttribute("href", "/run");
+    page.getByRole("link", { name: "Check the seller payment" }),
+  ).toHaveAttribute("href", "/run#order");
   for (const width of [1440, 1024, 768, 375, 320]) {
     await page.setViewportSize({ width, height: 900 });
     expect(
@@ -311,7 +317,15 @@ test("real batch retries only interrupted rows and exports only confirmed totals
   });
   const csv = (await download(page, "CSV")).trim().split("\r\n");
   expect(csv).toHaveLength(3);
+  expect(csv[0]).toContain("credit_status");
+  expect(csv[0]).toContain("base_mint_tx");
   expect(csv[1]).toContain("confirmed,complete");
+  expect(csv[1]).toContain(
+    "Stellar Testnet,Base Sepolia,yes,d475a6db-8a1a-5fca-84c0-15360932ef7e,unchecked,unchecked",
+  );
+  expect(csv[2]).toContain(
+    "Stellar Testnet,Base Sepolia,no,,unchecked,unchecked",
+  );
   expect(csv[2]).toContain("unsupported,stellar");
   await page.setViewportSize({ width: 320, height: 870 });
   expect(

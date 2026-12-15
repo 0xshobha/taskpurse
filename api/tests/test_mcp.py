@@ -83,4 +83,5 @@ async def test_agent_checks_the_published_transfer():
         assert body["status"] == "confirmed" and body["differences"] == []
         assert body["credit"]["credit_usdc"] == "0.600000"
         assert body["credit"]["block"] == 71739963
+        assert body["job"] == "d475a6db-8a1a-5fca-84c0-15360932ef7e"
         assert body["instructions"]["recipient"] == body["credit"]["recipient"]

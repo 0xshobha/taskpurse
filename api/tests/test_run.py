@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from taskpurse import dispatch, main, run
+from taskpurse import check, dispatch, main, run
 from taskpurse.ledger import Gap
 
 
@@ -40,6 +40,16 @@ async def test_signed_trial():
     events = json.loads(
         Path(run.__file__).with_name("dispatch-events.json").read_text()
     )
+    _, verified = dispatch.committed_events(tx, events)
+    transfer = data.mint
+    assert isinstance(transfer, run.proof.Transfer)
+    assert transfer.burn == run.BURN and transfer.ledger == tx["ledger"]
+    assert check.linked_job(verified, transfer) == run.JOB
+    with pytest.raises(Gap):
+        check.linked_job(
+            verified,
+            transfer.model_copy(update={"gross_micro": transfer.gross_micro + 1}),
+        )
     for altered in [events[:-1], events[::-1]]:
         with pytest.raises(Gap, match="do not match"):
             dispatch.committed_events(tx, altered)

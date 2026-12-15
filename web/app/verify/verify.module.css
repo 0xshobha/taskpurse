@@ -603,3 +603,12 @@
 .guard meter::-moz-meter-bar {
   background: var(--blue);
 }
+
+.job {
+  width: 100%;
+  margin-top: 17px;
+}
+.job code {
+  margin-top: 5px;
+  color: var(--subtle);
+}

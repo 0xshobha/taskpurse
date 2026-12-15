@@ -124,15 +124,21 @@ export function Compare({ data }: { data: Review }) {
                 </>
               ) : (
                 <>
-                  <Check size={15} /> Matches
+                  <Check size={15} />{" "}
+                  {key === "debit" ? "Within limit" : "Matches"}
                 </>
               )}
             </span>
             <p>
-              {key === "debit" ? "Maximum" : "Expected"}{" "}
-              {key === "recipient" ? want : displayUsdc(want)}
+              {key === "debit"
+                ? displayUsdc(actual) +
+                  " of " +
+                  displayUsdc(want) +
+                  " test USDC"
+                : "Expected " +
+                  (key === "recipient" ? want : displayUsdc(want))}
             </p>
-            {different && (
+            {different && key !== "debit" && (
               <p>Actual {key === "recipient" ? actual : displayUsdc(actual)}</p>
             )}
           </div>
@@ -209,8 +215,14 @@ function Result({ data }: { data: Review }) {
       </div>
       {data.recorded && (
         <div className={s.related}>
-          <a className={s.follow} href="/run">
-            View the research and seller payment <ArrowUpRight size={17} />
+          {data.job && (
+            <div className={s.job}>
+              <strong>YieldBlox research · Nightshift</strong>
+              <code>Job {data.job}</code>
+            </div>
+          )}
+          <a className={s.follow} href="/run#order">
+            Check the seller payment <ArrowUpRight size={17} />
           </a>
           <a className={s.follow} href="#treasury">
             Inspect the reserve ↓

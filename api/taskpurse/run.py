@@ -13,17 +13,15 @@ from . import deployment as dep
 from . import receipts as proof
 from . import testnet
 from .commerce import Order
-from .dispatch import BURN, recorded_events
+from .dispatch import BURN, JOB, job_key, recorded_events
 from .follow import FollowUp, Timeline, distribution, investigate
 from .ledger import Json, money, require
-from .worker import job_key
 
 # Public identifiers, independently checked on each request.
 DEPOSIT = "8f2151bd9c4f14c10cd3df33bb3411e462c3187fdc2ac37e95ea41fae7ed845d"
 MINT = "0x47717776ffd1677974d97e9a67b315c10f4b5c2bedf10716d0c77b58cbdd0720"
 SETTLEMENT = "0x17e2f00da6d9deb2f6191640a840d7774f676511722a962d58670473f7c91d49"
 SELLER = "0x92e7cf1a964b896115feae258659349906de9a12"
-JOB = UUID("d475a6db-8a1a-5fca-84c0-15360932ef7e")
 QUESTION = testnet.questions()[0]
 # Local delivery evidence. Neither chain attests to the contents of the report.
 DELIVERED_CONTENT = "0d85fb80661a6676e63d9f0a3a6f238d2bcd77629d64cf5cf2e4e8623a2243dc"

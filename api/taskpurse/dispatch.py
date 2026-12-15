@@ -3,12 +3,20 @@
 import hashlib
 import json
 from pathlib import Path
+from uuid import UUID
 
 from stellar_sdk import StrKey, xdr
 
 from .ledger import Json, require
 
 BURN = "d4edaed00f7b72fe576e5f3f6ded637c2def17e625289d8dd2ca8611c8bc5326"
+
+
+JOB = UUID("d475a6db-8a1a-5fca-84c0-15360932ef7e")
+
+
+def job_key(job: UUID) -> bytes:
+    return hashlib.sha256(b"taskpurse:job:v1" + job.bytes).digest()
 
 
 def committed_events(source: Json, events: list[Json]) -> tuple[str, Json]:

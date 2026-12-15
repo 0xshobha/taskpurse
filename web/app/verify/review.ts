@@ -153,7 +153,7 @@ export function exportRows(rows: Entry[], kind: "csv" | "json") {
         )
       : [
           columns +
-            ",status,stage,differences,actual_recipient,debit_usdc,fee_usdc,actual_credit_usdc,ledger,base_tx,block,checked_at",
+            ",credit_status,stage,differences,actual_recipient,debit_usdc,fee_usdc,actual_credit_usdc,ledger,base_mint_tx,block,checked_at,source_network,destination_network,instructions_supplied,job,seller_payment,delivery",
           ...rows.map(({ input, report, error }) => {
             const c = report?.credit;
             return [
@@ -172,6 +172,16 @@ export function exportRows(rows: Entry[], kind: "csv" | "json") {
               report?.mint,
               c?.block,
               report?.checked_at,
+              "Stellar Testnet",
+              "Base Sepolia",
+              [input.recipient, input.credit_usdc, input.max_debit_usdc].some(
+                Boolean,
+              )
+                ? "yes"
+                : "no",
+              report?.job,
+              "unchecked",
+              "unchecked",
             ].join(",");
           }),
         ].join("\r\n") + "\r\n";

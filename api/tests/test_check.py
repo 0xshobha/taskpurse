@@ -147,7 +147,7 @@ async def test_credit_is_distinct_from_instructions(
     assert report.credit.debit_usdc == "0.550000"
     assert report.credit.fee_usdc == report.credit.fee_limit_usdc == "0.050000"
     assert report.stage == "complete" and not report.retryable
-    assert report.instructions.burn == BURN_A
+    assert report.instructions.burn == BURN_A and report.job is None
     assert report.base_url.endswith(report.mint) and report.stellar_url.endswith(BURN_A)
 
 

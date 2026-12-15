@@ -306,8 +306,13 @@ function Credit({ run: r, refresh }: { run: Trial; refresh: () => void }) {
 }
 function Purchase({ run: r, refresh }: { run: Trial; refresh: () => void }) {
   const sale = r.settlement;
+  // This section mounts after the public replay has finished loading.
+  useEffect(() => {
+    if (window.location.hash === "#order")
+      document.getElementById("order")?.scrollIntoView({ block: "center" });
+  }, []);
   return (
-    <section className="paper runSection sale">
+    <section className="paper runSection sale" id="order">
       <div className="eyebrow">04 / Purchase · x402</div>
       <h2>
         {sale ? (

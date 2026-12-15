@@ -3,6 +3,7 @@
 import asyncio
 from datetime import UTC, datetime
 from typing import Annotated, Literal
+from uuid import UUID
 
 import httpx
 from eth_abi.exceptions import DecodingError
@@ -10,8 +11,8 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from . import receipts
-from .dispatch import BURN
-from .ledger import money
+from .dispatch import BURN, JOB, job_key
+from .ledger import Json, money, require
 
 router = APIRouter(prefix="/v1/transfers")
 Burn = Annotated[str, Field(pattern=r"^(recorded|[0-9a-fA-F]{64})$")]
@@ -125,6 +126,7 @@ class Review(BaseModel):
     instructions: Instructions
     checked_at: datetime
     recorded: bool
+    job: UUID | None
     status: Status
     stage: Stage
     guidance: str
@@ -138,12 +140,27 @@ class Review(BaseModel):
     differences: list[Difference]
 
 
+def linked_job(tx: Json, transfer: receipts.Transfer) -> UUID | None:
+    if transfer.burn != BURN:
+        return None
+    events = tx["resultMetaJson"]["v4"]["operations"][0]["events"]
+    dispatch = receipts.contract_event(events, transfer.depositor, "dispatched")
+    require(
+        dispatch["topics"][1] == {"bytes": job_key(JOB).hex()}
+        and receipts.fields(dispatch)["gross"]
+        == {"i128": str(transfer.gross_micro * 10)},
+        "The recorded job does not match the committed dispatch",
+    )
+    return JOB
+
+
 async def review(http: httpx.AsyncClient, instructions: Instructions) -> Review:
     expected = instructions.resolve()
     burn = expected.burn
     stage: Stage = "stellar"
     ledger: int | None = None
     mint: str | None = None
+    job: UUID | None = None
 
     def result(
         status: Status,
@@ -157,6 +174,7 @@ async def review(http: httpx.AsyncClient, instructions: Instructions) -> Review:
             instructions=expected,
             checked_at=datetime.now(UTC),
             recorded=burn == BURN,
+            job=job,
             status=status,
             stage=stage,
             guidance=guidance,
@@ -182,6 +200,7 @@ async def review(http: httpx.AsyncClient, instructions: Instructions) -> Review:
             receipt = await receipts.base_receipt(http, mint)
             transfer = receipts.reconcile(tx, message, receipt)
             credit = Credit.from_transfer(transfer)
+            job = linked_job(tx, transfer)
             differences = expected.compare(transfer)
             stage = "complete"
             if differences:
