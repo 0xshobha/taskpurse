@@ -258,8 +258,8 @@ export function Planner() {
                 </button>
               </div>
               <p className="note">
-                Estimates stay available in this browser for one day. No
-                signatures or payments.
+                This browser can recall the last estimate for up to a day. A
+                demo restart can clear it. No signatures or payments.
               </p>
             </form>
             <div className="allocation" aria-live="polite" aria-busy={busy}>

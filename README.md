@@ -22,7 +22,7 @@ To try a different expectation, append `--credit-usdc 0.600001`. The same finali
 
 ![The recorded Nightshift transfer. A 0.652273 debit left a 0.60 credit and stayed within the 0.66 limit.](docs/transfer-check.png)
 
-## Run locally
+## How to run
 
 Use Linux or WSL, Bash 5, Docker Compose v2, Node 22, pnpm 10, uv with Python 3.13 and curl. Public data requires internet access. You can verify the run without a wallet, account, operator database or API key.
 
@@ -31,6 +31,19 @@ Use Linux or WSL, Bash 5, Docker Compose v2, Node 22, pnpm 10, uv with Python 3.
 ```
 
 The launcher installs locked packages, starts PostgreSQL, applies the schema, builds the site and starts both servers on loopback. Open [the recorded run](http://127.0.0.1:3032/run) to reproduce the research and check its payment. For the transfer alone, open [Transfer check](http://127.0.0.1:3032/verify) and choose **Check Nightshift example**. Allow up to two minutes for a cold read. Use Ctrl+C to stop the servers, then `docker compose stop db` to stop PostgreSQL without deleting the volume. The database trusts connections through a private Unix socket. Keep the checkout private to your OS user.
+
+### Hosted demo container
+
+The Dockerfile packages the same website and API with a private PostgreSQL socket for budget previews. Only the web server listens publicly. The image excludes the operator and seller entry points. Do not attach wallets or operator data. Preview history can disappear when the instance sleeps or restarts. Public verification reads the original network records again.
+
+For Docker on your laptop, run these commands from the checkout and open [the replay](http://127.0.0.1:10000/run).
+
+```sh
+docker build --build-arg TASKPURSE_ORIGIN=http://127.0.0.1:10000 -t taskpurse-web .
+docker run --rm -p 127.0.0.1:10000:10000 taskpurse-web
+```
+
+On Render, use the Docker runtime at the repository root. The image takes the public origin from the RENDER_EXTERNAL_URL build argument unless TASKPURSE_ORIGIN overrides it. The web server uses PORT and forwards requests to FastAPI on loopback. Use /api/openapi.json for readiness.
 
 ## Follow the money
 

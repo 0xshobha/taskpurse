@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Public demo only. Preview state lives on the instance's ephemeral filesystem.
+set -euo pipefail
+umask 077
+export PGDATA="$PWD/.local/data" PGHOST="$PWD/.local/pg"
+if [[ ! -f "$PGDATA/PG_VERSION" ]]; then
+  initdb -U taskpurse -A trust --no-locale -E UTF8 >/dev/null
+fi
+children=()
+cleanup() {
+  trap - EXIT TERM INT
+  for pid in "${children[@]}"; do kill "$pid" 2>/dev/null || true; done
+  wait || true
+}
+trap cleanup EXIT
+trap 'exit 0' INT TERM
+postgres -k "$PGHOST" -h '' -c shared_buffers=12MB -c max_connections=24 &
+children+=("$!")
+for try in {1..60}; do
+  pg_isready -q -U taskpurse -d postgres && break
+  sleep 0.25
+done
+if ! psql -U taskpurse -d postgres -Atc "SELECT 1 FROM pg_database WHERE datname='taskpurse'" | grep -qx 1; then
+  createdb -U taskpurse taskpurse
+fi
+(cd api && python -c 'from taskpurse.store import connect, migrate
+with connect() as db: migrate(db)')
+(cd api && exec uvicorn taskpurse.main:app --host 127.0.0.1 --port 8132 --no-access-log) &
+children+=("$!")
+python - <<'PY'
+import time, urllib.request
+for _ in range(480):
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:8132/openapi.json", timeout=2) as r:
+            if r.status == 200:
+                break
+    except OSError:
+        pass
+    time.sleep(.25)
+else:
+    raise SystemExit("API startup failed")
+PY
+(cd web && HOSTNAME=0.0.0.0 PORT="${PORT:-10000}" exec node server.js) &
+children+=("$!")
+wait -n
+exit 1
