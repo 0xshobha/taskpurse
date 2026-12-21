@@ -1,3 +1,4 @@
+import { ExampleCommand } from "../example-command";
 import Link from "next/link";
 import { canonical } from "../site";
 export const metadata = {
@@ -14,6 +15,13 @@ export default function Developers() {
         <span className="disc" /> TaskPurse / Developer guide
       </div>
       <h1>Trace a pool balance change.</h1>
+      <p>
+        Research reads historical Stellar mainnet data. Payments use test
+        networks.
+      </p>
+      <a href="#transfers" className="out">
+        Check a testnet transfer ↓
+      </a>
       <p>
         Nightshift reads the public USDC movements of a Blend pool on Stellar.
         It compares successful contract events with changes to the pool’s USDC
@@ -64,6 +72,12 @@ export default function Developers() {
       </div>
       <h2>Did the same position keep withdrawing?</h2>
       <p>
+        Try YieldBlox over eight ledgers plus sixteen more. Look for a repeat
+        withdrawal of 1.0804561 USDC at ledger 65943651. Compare the transaction
+        hash across runs. The check time can change.
+      </p>
+      <ExampleCommand />
+      <p>
         Send a pool, a starting range and up to sixteen additional ledgers per
         free web request. The local MCP tool can follow up to 32. The starting
         range must have one withdrawal position. The response counts gross
@@ -82,6 +96,18 @@ export default function Developers() {
       <Link href="/research?case=exits" className="out">
         Open the withdrawal case →
       </Link>
+      <h2 id="budget">Save a private budget preview</h2>
+      <p>
+        POST /api/v1/previews with the header <code>X-TaskPurse: preview</code>.
+        Higher priority runs first. Both jobs use the same price. The per-job
+        cap includes forwarding fees. Amounts are in millionths of USDC.
+      </p>
+      <p>
+        Keep the returned cookie private and send it with GET
+        /api/v1/previews/latest. A 403 means the header is missing or incorrect.
+        A 404 means this session has no saved preview. Previews can expire when
+        the service sleeps.
+      </p>
       <h2 id="agent">Can my agent check this?</h2>
       <p>
         Yes. From a local checkout, use the command below with a client that

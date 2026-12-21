@@ -4,9 +4,9 @@
   "version": "0.1.0",
   "packageManager": "pnpm@10.34.5",
   "scripts": {
-    "dev": "next dev -p 3032 -H 127.0.0.1",
-    "build": "next build",
-    "start": "next start -p 3032 -H 127.0.0.1",
+    "dev": "node init && next dev -p 3032 -H 127.0.0.1",
+    "build": "node init && next build",
+    "start": "node init && next start -p 3032 -H 127.0.0.1",
     "check": "tsc --noEmit",
     "lint": "eslint app tests",
     "test": "playwright test"

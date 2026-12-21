@@ -371,3 +371,15 @@ def test_pause_restart_and_delayed_mint_is_held():
             ).fetchone()[0]
             == 1
         )
+
+
+def test_preview_client_contract():
+    from taskpurse.main import app
+
+    paths = app.openapi()["paths"]
+    post = paths["/v1/previews"]["post"]
+    header = next(h for h in post["parameters"] if h["name"] == "X-TaskPurse")
+    assert header["required"] and header["in"] == "header"
+    assert header["schema"]["enum"] == ["preview"]
+    assert "403" in post["responses"]
+    assert "404" in paths["/v1/previews/latest"]["get"]["responses"]

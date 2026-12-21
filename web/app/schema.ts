@@ -75,7 +75,7 @@ export interface paths {
         put?: never;
         /**
          * Preview
-         * @description Save a hypothetical budget. Prices come from you. Forwarding comes from Circle sandbox.
+         * @description Save a hypothetical budget. Send X-TaskPurse: preview. Keep the returned cookie for /latest. Circle sandbox supplies fees. No spending.
          */
         post: operations["preview_v1_previews_post"];
         delete?: never;
@@ -93,7 +93,7 @@ export interface paths {
         };
         /**
          * Last
-         * @description Retrieve this browser's last cost comparison, never an executable quote.
+         * @description Return the latest comparison using the cookie from POST /v1/previews. Hosted previews can expire on restart.
          */
         get: operations["last_v1_previews_latest_get"];
         put?: never;
@@ -232,7 +232,10 @@ export interface components {
         Choice: {
             /** Scope */
             scope: string;
-            /** Priority */
+            /**
+             * Priority
+             * @description Higher priorities are evaluated first.
+             */
             priority: number;
             /**
              * Route
@@ -391,9 +394,15 @@ export interface components {
             floor_micro: number;
             /** Base Micro */
             base_micro: number;
-            /** Price Micro */
+            /**
+             * Price Micro
+             * @description Same price for each job, in millionths of USDC.
+             */
             price_micro: number;
-            /** Cap Micro */
+            /**
+             * Cap Micro
+             * @description Maximum price plus forwarding fee per job, in millionths of USDC.
+             */
             cap_micro: number;
             /**
              * First
@@ -959,7 +968,10 @@ export interface operations {
     preview_v1_previews_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @example preview */
+                "X-TaskPurse": "preview";
+            };
             path?: never;
             cookie?: never;
         };
@@ -977,6 +989,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Preview"];
                 };
+            };
+            /** @description Missing or incorrect X-TaskPurse header. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -1006,6 +1025,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Preview"];
                 };
+            };
+            /** @description No saved preview for this session. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

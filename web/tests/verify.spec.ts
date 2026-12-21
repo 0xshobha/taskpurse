@@ -99,3 +99,33 @@ test("verify the deployed fixed treasury without a wallet", async ({
       path: process.env.EVIDENCE + "/treasury-320.png",
     });
 });
+
+test("copy public requests with the current origin on mobile", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.setViewportSize({ width: 320, height: 750 });
+  await page.goto("/verify");
+  await page.getByText("Expected recipient and cURL request").click();
+  await expect(
+    page.getByText("0x32e75afd623a2203876aca849099898e7869b2ab"),
+  ).toBeVisible();
+  for (const [name, path] of [
+    ["transfer", "transfers/check"],
+    ["YieldBlox", "follow"],
+  ]) {
+    if (name === "YieldBlox") await page.goto("/developers");
+    await page
+      .getByRole("button", { name: "Copy " + name + " command" })
+      .click();
+    const value = await page.evaluate(() => navigator.clipboard.readText());
+    expect(value).toContain(new URL(page.url()).origin + "/api/v1/" + path);
+    expect(value).toContain(
+      name === "transfer" ? '"burn":"recorded"' : '"follow":16',
+    );
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(320);
+  }
+});

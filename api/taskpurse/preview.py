@@ -25,8 +25,12 @@ class Inputs(BaseModel):
     stellar_micro: Money
     floor_micro: Money
     base_micro: Money
-    price_micro: Money
-    cap_micro: Money
+    price_micro: Money = Field(
+        description="Same price for each job, in millionths of USDC."
+    )
+    cap_micro: Money = Field(
+        description="Maximum price plus forwarding fee per job, in millionths of USDC."
+    )
     first: Literal["fixed", "yieldblox"]
     max_fee_micro: Money
     max_fee_bps: int = Field(ge=0, le=10000, strict=True)
@@ -34,7 +38,7 @@ class Inputs(BaseModel):
 
 class Choice(BaseModel):
     scope: str
-    priority: int
+    priority: int = Field(description="Higher priorities are evaluated first.")
     route: Literal["Base balance", "Circle forwarding", "Declined"]
     reason: str
     gross_stellar_units: int
@@ -135,11 +139,28 @@ def plan(tenant: str, data: Inputs, fee: int) -> Preview:
         return present(id, store.allocate(db, tenant, id))
 
 
-@router.post("", status_code=201)
+@router.post(
+    "",
+    status_code=201,
+    responses={403: {"description": "Missing or incorrect X-TaskPurse header."}},
+    openapi_extra={
+        "parameters": [
+            {
+                "in": "header",
+                "name": "X-TaskPurse",
+                "required": True,
+                "schema": {"type": "string", "enum": ["preview"]},
+                "example": "preview",
+            }
+        ]
+    },
+)
 async def preview(data: Inputs, request: Request, response: Response) -> Preview:
-    """Save a hypothetical budget. Prices come from you. Forwarding comes from Circle sandbox."""
+    """Save a hypothetical budget. Send X-TaskPurse: preview. Keep the returned cookie for /latest. Circle sandbox supplies fees. No spending."""
     if request.headers.get("x-taskpurse") != "preview":
-        raise HTTPException(403, "Use the preview client")
+        raise HTTPException(
+            403, "Send X-TaskPurse: preview to save a budget comparison."
+        )
     if data.max_fee_micro >= data.cap_micro:
         raise HTTPException(422, "Set a fee cap below the per-job limit.")
     if (
@@ -186,9 +207,11 @@ async def preview(data: Inputs, request: Request, response: Response) -> Preview
     return result
 
 
-@router.get("/latest")
+@router.get(
+    "/latest", responses={404: {"description": "No saved preview for this session."}}
+)
 def last(request: Request, response: Response) -> Preview:
-    """Retrieve this browser's last cost comparison, never an executable quote."""
+    """Return the latest comparison using the cookie from POST /v1/previews. Hosted previews can expire on restart."""
     key = request.cookies.get(cookie)
     response.headers["Cache-Control"] = "private, no-store"
     if key:

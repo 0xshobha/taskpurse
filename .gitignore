@@ -1,4 +1,3 @@
-.env*
 *.key
 *.pem
 *.log
@@ -17,3 +16,4 @@ target/
 .local/
 web/next-env.d.ts
 treasury/test_snapshots/
+config.bat

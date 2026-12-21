@@ -1,5 +1,6 @@
 "use client";
 
+import { ExampleCommand } from "../example-command";
 import { useRef, useState } from "react";
 import {
   ArrowRight,
@@ -395,10 +396,17 @@ export default function Checker() {
           </div>
         </form>
         {!batch && !current && !values.burn && !expected && (
-          <p className={s.caption}>
+          <div className={s.caption}>
             No hash handy? Try our recorded 0.60 test USDC transfer with a 0.66
             spending limit.
-          </p>
+            <details>
+              <summary>Expected recipient and cURL request</summary>
+              <code style={{ overflowWrap: "anywhere" }}>
+                0x32e75afd623a2203876aca849099898e7869b2ab
+              </code>
+              <ExampleCommand transfer />
+            </details>
+          </div>
         )}
         {rows.length > 1 && (
           <Queue
