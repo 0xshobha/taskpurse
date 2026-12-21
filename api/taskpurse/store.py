@@ -1,5 +1,6 @@
 """Serialize both funding balances, job decisions and outbox events together."""
 
+import os
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -15,9 +16,28 @@ type Database = psycopg.Connection[tuple[object, ...]]
 
 def connect() -> psycopg.Connection[tuple[object, ...]]:
     host = Path(__file__).resolve().parents[2] / ".local" / "pg"
-    return psycopg.connect(
-        host=str(host), user="taskpurse", dbname="taskpurse", connect_timeout=3
-    )
+    # Linux limits Unix socket addresses to 107 bytes. For deep checkouts,
+    # hold a short reference to the same directory until libpq connects.
+    fd = None
+    try:
+        if len(os.fsencode(host / ".s.PGSQL.5432")) > 107:
+            try:
+                fd = os.open(host, os.O_DIRECTORY | os.O_PATH)
+            except OSError as exc:
+                raise psycopg.OperationalError(
+                    "Cannot open the local PostgreSQL socket directory"
+                ) from exc
+            host = Path(f"/proc/self/fd/{fd}")
+        return psycopg.connect(
+            host=str(host),
+            port=5432,
+            user="taskpurse",
+            dbname="taskpurse",
+            connect_timeout=3,
+        )
+    finally:
+        if fd is not None:
+            os.close(fd)
 
 
 def migrate(db: Database) -> None:

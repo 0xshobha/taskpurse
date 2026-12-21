@@ -3,6 +3,7 @@ import os
 import secrets
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -118,6 +119,17 @@ def test_revoke_during_transfer_keeps_claim_and_stops_payment():
 database = pytest.mark.skipif(
     os.environ.get("TEST_POSTGRES") != "1", reason="isolated local PostgreSQL opt-in"
 )
+
+
+@database
+def test_database_in_deep_checkout(tmp_path, monkeypatch):
+    root = tmp_path / ("nested" * 20)
+    (root / ".local").mkdir(parents=True)
+    socket_dir = Path(store.__file__).resolve().parents[2] / ".local" / "pg"
+    (root / ".local" / "pg").symlink_to(socket_dir, target_is_directory=True)
+    monkeypatch.setattr(store, "__file__", str(root / "api/taskpurse/store.py"))
+    with store.connect() as db:
+        assert db.execute("SELECT current_database()").fetchone() == ("taskpurse",)
 
 
 @database
