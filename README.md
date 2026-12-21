@@ -68,6 +68,10 @@ The API accepts the same fields at `POST /api/v1/transfers/check`. Inspect `stat
 
 ## Connect a research agent
 
+To repeat a browser investigation, open [YieldBlox](http://127.0.0.1:3032/research?pool=yieldblox&start=65943628&end=65943636) and expand **Run this investigation from code**. Copy the cURL command or use the tool name and arguments with your MCP client. The web request uses an exclusive end ledger. MCP uses a count, so the same eight ledgers start at 65,943,628 and end just before 65,943,636.
+
+Choose **Follow this position**. Once the result arrives, both examples update to include the next 16 ledgers. Look for ledger 65,943,651 and a further withdrawal of 1.0804561 USDC. This free question covers a shorter interval than the recorded 24-ledger follow-up, so their report hashes differ.
+
 An MCP client can run [Nightshift](api/taskpurse_mcp.py) directly with Python 3.13 and uv. The three tools read public records directly. They run over local stdio with no database, site, API key, wallet or payment service. Replace the path with the absolute path to this checkout’s `api` directory. Use `uv` as the command and the remaining words as individual arguments. Allow up to two minutes for public reads.
 
 ```sh

@@ -1,4 +1,5 @@
 "use client";
+import { Reproduce } from "./reproduce";
 import { brief, date, pools } from "./brief";
 import { priceInput, units, micro } from "../amounts";
 import { useSearchParams } from "next/navigation";
@@ -113,8 +114,15 @@ function Matches({ data }: { data: Models["FollowUp"] }) {
   );
 }
 
-function Follow({ baseline }: { baseline: Result }) {
-  const [data, set] = useState<Models["FollowUp"]>();
+function Follow({
+  baseline,
+  data,
+  onResult,
+}: {
+  baseline: Result;
+  data?: Models["FollowUp"];
+  onResult: (result: Models["FollowUp"]) => void;
+}) {
   const [busy, pending] = useState(false);
   const [error, fail] = useState("");
   const { pool, start, end } = baseline;
@@ -138,7 +146,7 @@ function Follow({ baseline }: { baseline: Result }) {
         result.pages[0].headers.at(-1)?.hash !== baseline.headers.at(-1)?.hash
       )
         throw new Error("The starting records changed. Reload this interval.");
-      set(result);
+      onResult(result);
     } catch (e) {
       fail(
         e instanceof Error
@@ -282,6 +290,7 @@ function Follow({ baseline }: { baseline: Result }) {
 }
 
 function Report({ r }: { r: Result }) {
+  const [follow, setFollow] = useState<Models["FollowUp"]>();
   const reduce = useReducedMotion();
   const { headers } = r;
   const quiet = r.status === "quiet";
@@ -376,7 +385,7 @@ function Report({ r }: { r: Result }) {
         </div>
       </div>
       {r.status === "reconciled" && r.withdrawal_positions === 1 && (
-        <Follow baseline={r} />
+        <Follow baseline={r} data={follow} onResult={setFollow} />
       )}
       <div className="sources">
         <LinkOut href={"https://horizon.stellar.org/ledgers/" + r.start}>
@@ -402,6 +411,7 @@ function Report({ r }: { r: Result }) {
           Export JSON <FileDown size={15} />
         </a>
       </div>
+      <Reproduce baseline={r} follow={follow} />
       <details>
         <summary>
           Inspect {headers.length} ledger{headers.length !== 1 ? "s" : ""} and{" "}

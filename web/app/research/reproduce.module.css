@@ -1,0 +1,24 @@
+.panel {
+  min-width: 0;
+}
+.snippet {
+  margin-top: 12px;
+  padding: 0 16px 16px;
+  background: var(--light);
+  border-left: 3px solid var(--blue);
+  border-radius: 4px;
+}
+.snippet button {
+  color: var(--blue);
+  font-size: 14px;
+}
+.snippet span {
+  margin-left: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.snippet code {
+  white-space: pre-wrap;
+  line-height: 1.6;
+  user-select: all;
+}

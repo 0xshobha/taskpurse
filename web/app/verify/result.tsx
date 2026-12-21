@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { CopyValue } from "../copy-value";
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -6,38 +6,12 @@ import {
   CheckCircle2,
   ChevronDown,
   CircleDashed,
-  Copy,
   LoaderCircle,
   RefreshCw,
 } from "lucide-react";
 
 import { displayUsdc, labels, short, type Entry, type Review } from "./review";
 import s from "./verify.module.css";
-
-function Identifier({ name, value }: { name: string; value: string }) {
-  const [status, set] = useState("");
-  return (
-    <div className={s.id}>
-      <button
-        type="button"
-        aria-label={"Copy " + name}
-        onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(value);
-            set("Copied");
-          } catch {
-            set("Select the text below to copy");
-          }
-        }}
-      >
-        {name}
-        <Copy size={14} />
-      </button>
-      <span role="status">{status}</span>
-      <code>{value}</code>
-    </div>
-  );
-}
 
 const steps = [
   ["stellar", "Stellar Testnet", "Find the USDC burn and debit."],
@@ -163,12 +137,30 @@ function Evidence({ data }: { data: Review }) {
           {c ? "Message nonce and identifiers" : "Transfer identifiers"}{" "}
           <ChevronDown size={17} />
         </summary>
-        <Identifier name="Stellar burn hash" value={data.instructions.burn} />
-        {data.mint && <Identifier name="Base transaction" value={data.mint} />}
+        <CopyValue
+          className={s.id}
+          name="Stellar burn hash"
+          value={data.instructions.burn}
+        />
+        {data.mint && (
+          <CopyValue
+            className={s.id}
+            name="Base transaction"
+            value={data.mint}
+          />
+        )}
         {c && (
           <>
-            <Identifier name="Message nonce" value={c.message_nonce} />
-            <Identifier name="Stellar depositor" value={c.depositor} />
+            <CopyValue
+              className={s.id}
+              name="Message nonce"
+              value={c.message_nonce}
+            />
+            <CopyValue
+              className={s.id}
+              name="Stellar depositor"
+              value={c.depositor}
+            />
             <p>Fee limit · {displayUsdc(c.fee_limit_usdc)} test USDC</p>
           </>
         )}
