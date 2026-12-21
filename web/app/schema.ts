@@ -555,6 +555,20 @@ export interface components {
             /** Decisions */
             decisions: components["schemas"]["Choice"][];
         };
+        /** PublicInvestigation */
+        PublicInvestigation: {
+            /**
+             * Pool
+             * @enum {string}
+             */
+            pool: "fixed" | "yieldblox";
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+            /** Follow */
+            follow: number;
+        };
         /** Reconstruction */
         Reconstruction: {
             question: components["schemas"]["Investigation"];
@@ -1068,7 +1082,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Investigation"];
+                "application/json": components["schemas"]["PublicInvestigation"];
             };
         };
         responses: {

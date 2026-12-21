@@ -110,3 +110,21 @@ def test_content_hash_excludes_local_read_times_but_pins_ledger_data():
         if update == "scope":
             changed.question = q.model_copy(update={"follow": 23})
         assert changed.content_digest() != original.content_digest()
+
+
+async def test_public_follow_documents_its_own_limit():
+    from taskpurse.main import app
+
+    spec = app.openapi()
+    body = spec["paths"]["/v1/follow"]["post"]["requestBody"]
+    name = body["content"]["application/json"]["schema"]["$ref"].split("/")[-1]
+    fields = spec["components"]["schemas"][name]["properties"]
+    assert fields["follow"]["maximum"] == 16
+    assert Investigation.model_json_schema()["properties"]["follow"]["maximum"] == 32
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/v1/follow", json={"pool": "fixed", "start": 1, "end": 2, "follow": 17}
+        )
+        assert response.status_code == 422

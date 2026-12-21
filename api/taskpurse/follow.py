@@ -186,13 +186,13 @@ async def investigate(
     return join(q, pages)
 
 
+class PublicInvestigation(Investigation):
+    follow: int = Field(strict=True, ge=1, le=16)
+
+
 @router.post("/follow")
-async def follow(request: Request, question: Investigation) -> FollowUp:
+async def follow(request: Request, question: PublicInvestigation) -> FollowUp:
     """Check up to sixteen more ledgers for repeat withdrawals. Free, no signing."""
-    if question.follow > 16:
-        raise HTTPException(
-            422, "Choose at most sixteen follow-up ledgers per free request."
-        )
     try:
         async with asyncio.timeout(82):
             result = await investigate(
