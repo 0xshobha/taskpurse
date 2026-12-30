@@ -17,8 +17,6 @@ from .receipts import router as receipts
 from .run import router as run
 
 
-import utils.transport
-import utils.session
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     async with httpx.AsyncClient(
